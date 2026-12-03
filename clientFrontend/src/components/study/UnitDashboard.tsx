@@ -4,7 +4,7 @@ import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSearchParams } from "react-router-dom";
 import {
-  ArrowRight, ArrowUpRight, BookOpenText, CaretDown, Check, FileText, ListChecks, Lock, MagnifyingGlass, PlayCircle, SquaresFour, Timer, TrendUp, X,
+  ArrowRight, ArrowUpRight, BookOpenText, CaretDown, Check, FileText, ListChecks, Lock, MagnifyingGlass, PlayCircle, SquaresFour, Timer, TrendUp, WarningCircle, X,
 } from "@phosphor-icons/react";
 import { getResources } from "@/database/utils";
 import { supabase } from "@/database/supabase";
@@ -257,6 +257,11 @@ const UnitDashboard = ({ unitId, onNavigate, onGenerateQuiz, onCustomQuiz, onGen
       .map((n) => ({ id: `n${n.id}`, title: n.name, description: n.description, notes: [n] }));
     return [...grouped, ...loose];
   }, [topicRows, notes]);
+  // A tutorial assigned to a shown topic lives in that topic's Tutorials tab; the Library keeps only the rest.
+  const libTutorials = useMemo(() => {
+    const shown = new Set(topics.map((t) => t.id));
+    return tutorials.filter((r) => !shown.has(`t${r.topic_id}`));
+  }, [topics, tutorials]);
   // The topics button floats only while the syllabus is on screen.
   useEffect(() => {
     const el = document.getElementById("syllabus");
@@ -272,6 +277,8 @@ const UnitDashboard = ({ unitId, onNavigate, onGenerateQuiz, onCustomQuiz, onGen
   const firstUnread = topics.findIndex((t) => !isDone(t));
   const current = picked ?? (firstUnread === -1 ? 0 : firstUnread);
   const topic = topics[current];
+  const topicQuizzes = topic && onCustomQuiz ? customQuizzes.filter((c) => `t${c.topic_id}` === topic.id) : [];
+  const topicTutorials = topic ? tutorials.filter((r) => `t${r.topic_id}` === topic.id) : [];
   const doneCount = topics.filter(isDone).length;
 
   // Opening a note marks it read. The mark shows at once, then is saved; a failed save is reported, not hidden.
@@ -336,7 +343,7 @@ const UnitDashboard = ({ unitId, onNavigate, onGenerateQuiz, onCustomQuiz, onGen
             >
               <StatusDot state={state} />
               <span className="min-w-0 flex-1">{t.title}</span>
-              <span className="font-geist-mono text-sm text-ink-muted">{num(i)}</span>
+              <span className="text-sm tabular-nums text-ink-muted">{num(i)}</span>
             </button>
           </li>
         );
@@ -356,7 +363,7 @@ const UnitDashboard = ({ unitId, onNavigate, onGenerateQuiz, onCustomQuiz, onGen
       )}
       <div className="min-w-0 flex-1">
         <h3 className={`font-literata text-lg font-medium md:text-xl ${isRead(r) ? "text-ink-muted" : ""}`}>{r.name}</h3>
-        <p className="mt-1 font-geist-mono text-sm text-ink-muted">Updated {formatDate(new Date(r.updated_at ?? r.created_at))}</p>
+        <p className="mt-1 text-sm text-ink-muted">Updated {formatDate(new Date(r.updated_at ?? r.created_at))}</p>
         {r.description && <p className="mt-2 text-base">{r.description}</p>}
         <div className="mt-3 flex items-center gap-5">
           <button className={link} onClick={() => open(r)}>Read <ArrowUpRight size={14} /></button>
@@ -374,7 +381,7 @@ const UnitDashboard = ({ unitId, onNavigate, onGenerateQuiz, onCustomQuiz, onGen
     const url = youtubeUrl(t.public_access_url) ?? t.public_access_url;
     const body = (
       <>
-        <p className="mt-3 font-geist-mono text-sm text-ink-muted">Updated {formatDate(new Date(t.updated_at ?? t.created_at))}</p>
+        <p className="mt-3 text-sm text-ink-muted">Updated {formatDate(new Date(t.updated_at ?? t.created_at))}</p>
         <p className="mt-1 text-base font-medium">{t.name}</p>
         {t.description && <p className="mt-1 line-clamp-2 text-sm text-ink-muted">{t.description}</p>}
       </>
@@ -399,8 +406,8 @@ const UnitDashboard = ({ unitId, onNavigate, onGenerateQuiz, onCustomQuiz, onGen
 
   // Library for a unit without a syllabus: every resource, with only the type filters that have something in them.
   const typeLabel = (r: Resource) => r.resource_type_id === NOTES ? "Note" : r.resource_type_id === EXAMS ? "Exam" : r.resource_type_id === CATS ? "CAT" : r.resource_type_id === TUTORIALS ? "Video" : "File";
-  const libGroups = { notes, papers, videos: tutorials } as const;
-  const libItems: Resource[] = libType === "all" ? [...notes, ...papers, ...tutorials, ...resources.filter((r) => ![NOTES, EXAMS, CATS, TUTORIALS].includes(r.resource_type_id))] : [...libGroups[libType]];
+  const libGroups = { notes, papers, videos: libTutorials } as const;
+  const libItems: Resource[] = libType === "all" ? [...notes, ...papers, ...libTutorials, ...resources.filter((r) => ![NOTES, EXAMS, CATS, TUTORIALS].includes(r.resource_type_id))] : [...libGroups[libType]];
   const libraryRow = (r: Resource) => (
     <li key={r.id} className="flex flex-wrap items-start gap-x-4 gap-y-2 border-b border-line py-4 first:pt-0">
       <span className="mt-0.5 w-12 shrink-0 font-geist-mono text-xs text-ink-muted">{typeLabel(r)}</span>
@@ -613,7 +620,7 @@ const UnitDashboard = ({ unitId, onNavigate, onGenerateQuiz, onCustomQuiz, onGen
                     </ClampedText>
 
                     <div className="mt-8 flex gap-1" role="tablist">
-                      {([["notes", "Notes", topic.notes.length], ["tutorials", "Tutorials", tutorials.length], ["quiz", "Quiz", 0]] as const).map(([k, label, n]) => (
+                      {([["notes", "Notes", topic.notes.length], ["tutorials", "Tutorials", topicTutorials.length], ["quiz", "Quiz", topicQuizzes.length]] as const).map(([k, label, n]) => (
                         <button
                           key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}
                           className={`h-10 rounded-full px-4 text-base transition-colors duration-300 ${tab === k ? "bg-field font-medium" : "text-ink-muted hover:text-ink"}`}
@@ -627,32 +634,23 @@ const UnitDashboard = ({ unitId, onNavigate, onGenerateQuiz, onCustomQuiz, onGen
                       <AnimatePresence mode="wait">
                         <motion.div key={`${topic.id}-${tab}`} initial={reduce ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.35, ease: EASE }}>
                           {tab === "notes" && topic.notes.map(noteRow)}
-                          {tab === "tutorials" && (tutorials.length
-                            ? <div className="grid gap-8 sm:grid-cols-2">{tutorials.map(tutorialCard)}</div>
-                            : <p className="text-base text-ink-muted">No tutorials for this unit yet.</p>)}
-                          {tab === "quiz" && (
-                            <div className="max-w-[480px]">
-                              <div className="flex flex-col items-start gap-2">
-                                {/* Quizzes written by the course team; with none, only the AI quiz buttons below show. */}
-                                {onCustomQuiz && customQuizzes.filter((c) => `t${c.topic_id}` === topic.id).map((c) => (
-                                  <button
-                                    key={c.id}
-                                    onClick={() => onCustomQuiz(c.id, c.title)}
-                                    title={c.title}
-                                    className="flex h-11 min-w-0 max-w-full items-center rounded-full bg-primary px-5 text-left text-base font-medium text-primary-foreground transition-[transform,background-color] duration-500 ease-[cubic-bezier(0.32,0.72,0,1)] hover:bg-primary-dark active:scale-[0.98]"
-                                  ><span className="truncate">{c.title}</span><span className="ml-2 shrink-0 text-sm font-normal opacity-80">{c.questions.length} questions</span></button>
-                                ))}
-                                {topic.notes.map((n) => (
-                                  <button
-                                    key={n.id}
-                                    onClick={() => onGenerateQuiz(n.public_access_url, n.name)}
-                                    title={n.name}
-                                    className="flex h-11 min-w-0 max-w-full items-center rounded-full bg-primary px-5 text-left text-base font-medium text-primary-foreground transition-[transform,background-color] duration-500 ease-[cubic-bezier(0.32,0.72,0,1)] hover:bg-primary-dark active:scale-[0.98]"
-                                  ><span className="truncate">{topic.notes.length === 1 ? "Quiz me on this note" : `Quiz me on ${n.name}`}</span>{noAi && <Lock size={14} weight="fill" className="ml-2 shrink-0 opacity-80" aria-label="Needs the AI add-on" />}</button>
-                                ))}
-                              </div>
+                          {tab === "tutorials" && (topicTutorials.length
+                            ? <div className="grid gap-8 sm:grid-cols-2">{topicTutorials.map(tutorialCard)}</div>
+                            : <p className="text-base text-ink-muted">No tutorials for this topic yet. Others for the unit are in the Library.</p>)}
+                          {tab === "quiz" && (topicQuizzes.length ? (
+                            <div className="flex max-w-[480px] flex-col items-start gap-2">
+                              {topicQuizzes.map((c) => (
+                                <button
+                                  key={c.id}
+                                  onClick={() => onCustomQuiz?.(c.id, c.title)}
+                                  title={c.title}
+                                  className="flex h-11 min-w-0 max-w-full items-center rounded-full bg-primary px-5 text-left text-base font-medium text-primary-foreground transition-[transform,background-color] duration-500 ease-[cubic-bezier(0.32,0.72,0,1)] hover:bg-primary-dark active:scale-[0.98]"
+                                ><span className="truncate">{c.title}</span><span className="ml-2 shrink-0 text-sm font-normal opacity-80">{c.questions.length} {c.questions.length === 1 ? "question" : "questions"}</span></button>
+                              ))}
                             </div>
-                          )}
+                          ) : (
+                            <p className="text-base text-ink-muted">No quiz for this topic yet.</p>
+                          ))}
                         </motion.div>
                       </AnimatePresence>
                     </div>
@@ -673,23 +671,42 @@ const UnitDashboard = ({ unitId, onNavigate, onGenerateQuiz, onCustomQuiz, onGen
               <>
               {/* One row per academic year that has papers; opening it lists them. */}
               <div>
-                {byYear.filter(([, c]) => c.cat1 || c.cat2 || c.exam || c.supp).map(([year, cells]) => (
+                {byYear.filter(([, c]) => c.cat1 || c.cat2 || c.exam || c.supp).map(([year, cells]) => {
+                  // Every slot is listed, so a paper that was never uploaded shows as missing instead of vanishing.
+                  const slots = [["CAT 1", "CAT 1", cells.cat1], ["CAT 2", "CAT 2", cells.cat2], ["Main exam", "Exam", cells.exam], ["Supplementary", "Supp", cells.supp]] as const;
+                  return (
                   <details key={year} className="group border-b border-line">
-                    <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-4 font-literata text-lg [&::-webkit-details-marker]:hidden">
-                      {year}
-                      <CaretDown size={18} className="text-ink-muted transition-transform duration-500 ease-[cubic-bezier(0.32,0.72,0,1)] group-open:rotate-180" />
+                    <summary className="flex min-h-14 cursor-pointer list-none flex-wrap items-center justify-between gap-x-4 gap-y-2 py-2 font-literata text-lg [&::-webkit-details-marker]:hidden">
+                      <span className="flex items-center gap-3">
+                        {year}
+                      </span>
+                      <span className="flex items-center gap-4">
+                        <span className="flex items-center gap-1.5 font-sans text-xs" aria-hidden>
+                          {slots.map(([, short, p]) => (
+                            <span key={short} className={`rounded-full px-2 py-0.5 ${p ? "bg-field text-ink" : "border border-dashed border-warning text-ink-muted line-through decoration-ink-muted/40"}`}>{short}</span>
+                          ))}
+                        </span>
+                        <CaretDown size={18} className="text-ink-muted transition-transform duration-500 ease-[cubic-bezier(0.32,0.72,0,1)] group-open:rotate-180" />
+                      </span>
                     </summary>
-                    <ul className="pb-4 group-open:animate-in group-open:fade-in-0 group-open:slide-in-from-top-1 group-open:duration-500 motion-reduce:animate-none">
-                      {([["CAT 1", cells.cat1], ["CAT 2", cells.cat2], ["Main exam", cells.exam], ["Supplementary", cells.supp]] as const).filter(([, p]) => p).map(([label, p]) => (
-                        <li key={label} className="flex flex-wrap items-center gap-x-5 gap-y-1 py-2">
-                          <span className="w-28 shrink-0 text-sm text-ink-muted">{label}</span>
-                          <button className="inline-flex min-h-11 items-center gap-2 text-sm font-medium transition-opacity duration-500 ease-[cubic-bezier(0.32,0.72,0,1)] hover:opacity-60" onClick={() => open(p!)}><FileText size={16} className="text-ink-muted" /> Paper</button>
-                          <button className="inline-flex min-h-11 items-center gap-2 text-sm font-medium text-brand transition-opacity duration-500 ease-[cubic-bezier(0.32,0.72,0,1)] hover:opacity-60" onClick={() => onGenerateAnswers(p!.public_access_url, p!.name)}><ListChecks size={16} /> Model answers{lock}</button>
+                    <ul className="flex flex-wrap gap-x-12 gap-y-5 pb-6 pt-2 group-open:animate-in group-open:fade-in-0 group-open:slide-in-from-top-1 group-open:duration-500 motion-reduce:animate-none">
+                      {slots.map(([label, , p]) => (
+                        <li key={label} className="flex flex-col gap-1">
+                          <span className="text-sm text-ink-muted">{label}</span>
+                          {p ? (
+                            <div className="flex flex-wrap items-center gap-x-5">
+                              <button className="inline-flex min-h-11 items-center gap-2 text-sm font-medium transition-opacity duration-500 ease-[cubic-bezier(0.32,0.72,0,1)] hover:opacity-60" onClick={() => open(p)}><FileText size={16} className="text-ink-muted" /> Paper</button>
+                              <button className="inline-flex min-h-11 items-center gap-2 text-sm font-medium text-brand transition-opacity duration-500 ease-[cubic-bezier(0.32,0.72,0,1)] hover:opacity-60" onClick={() => onGenerateAnswers(p.public_access_url, p.name)}><ListChecks size={16} /> Model answers{lock}</button>
+                            </div>
+                          ) : (
+                            <span className="inline-flex min-h-11 items-center gap-2 rounded-full border border-dashed border-warning px-4 text-sm text-ink-muted"><WarningCircle size={16} weight="light" className="text-warning" /> Not uploaded yet</span>
+                          )}
                         </li>
                       ))}
                     </ul>
                   </details>
-                ))}
+                  );
+                })}
               </div>
               </>
             )}
@@ -703,7 +720,7 @@ const UnitDashboard = ({ unitId, onNavigate, onGenerateQuiz, onCustomQuiz, onGen
               ) : (
                 <>
                   <div role="group" aria-label="Filter by type" className="mb-6 flex flex-wrap gap-2">
-                    {([["all", "All", resources.length], ["notes", "Notes", notes.length], ["papers", "Papers", papers.length], ["videos", "Videos", tutorials.length]] as const)
+                    {([["all", "All", resources.length], ["notes", "Notes", notes.length], ["papers", "Papers", papers.length], ["videos", "Videos", libTutorials.length]] as const)
                       .filter(([k, , n]) => k === "all" || n > 0)
                       .map(([k, label, n]) => (
                         <button
@@ -717,10 +734,10 @@ const UnitDashboard = ({ unitId, onNavigate, onGenerateQuiz, onCustomQuiz, onGen
                   <ul>{libItems.map(libraryRow)}</ul>
                 </>
               )
-            ) : tutorials.length === 0 ? (
+            ) : libTutorials.length === 0 ? (
               <p className="text-base text-ink-muted">Nothing in the library for this unit yet.</p>
             ) : (
-              <div className="grid gap-x-8 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">{tutorials.map(tutorialCard)}</div>
+              <div className="grid gap-x-8 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">{libTutorials.map(tutorialCard)}</div>
             )}
           </Section>}
 

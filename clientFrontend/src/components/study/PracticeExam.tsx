@@ -58,15 +58,18 @@ const Thumb = ({ path, onRemove }: { path: string; onRemove: () => void }) => {
   );
 };
 
+/** True when no question has any text or photo: nothing for the AI to mark. */
+const isBlank = (a: Given | null | undefined) => Object.values(a ?? {}).every((v) => !v.text?.trim() && !v.files?.length);
+
 const clock = (ms: number) => {
   const s = Math.max(0, Math.ceil(ms / 1000));
   return `${Math.floor(s / 3600) ? `${Math.floor(s / 3600)}:` : ""}${String(Math.floor((s % 3600) / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
 };
 
-interface Props { unitId: number; kind: Kind; serial: number; onClose: () => void; onViewAnswers?: (data: AnswersData, title: string) => void }
+interface Props { unitId: number; kind: Kind; serial: number; onClose: () => void; onViewAnswers?: (data: AnswersData, title: string) => void; intro?: { questions: number; marks: number; minutes: number } }
 
 /** Takes the practice paper like a quiz, sends it for marking, and shows the marks. */
-const PracticeExam = ({ unitId, kind, serial, onClose, onViewAnswers }: Props) => {
+const PracticeExam = ({ unitId, kind, serial, onClose, onViewAnswers, intro }: Props) => {
   const { user } = useAuth();
   const queryClient = useQueryClient();
   const key = ["practice-attempt", unitId, kind, serial];
@@ -114,10 +117,22 @@ const PracticeExam = ({ unitId, kind, serial, onClose, onViewAnswers }: Props) =
     setMarking(null);
   };
 
+  // A paper handed in with nothing written (see restart_blank_attempt) is never marked: the student is offered a fresh start instead.
+  const blank = !!attempt && isBlank(attempt.answers);
+  const [restartError, setRestartError] = useState("");
+  const restart = async () => {
+    setStarting(true); setRestartError("");
+    const { error: e } = await supabase.rpc("restart_blank_attempt", { p_unit: unitId, p_kind: kind, p_serial: serial });
+    setStarting(false);
+    if (e) return setRestartError("Could not start again. Please try again.");
+    queryClient.invalidateQueries({ queryKey: ["practice-attempts", unitId] });
+    refetch();
+  };
+
   // A marking that was under way (the page was closed or reloaded) carries on.
   const resumed = useRef(false);
   useEffect(() => {
-    if (attempt?.status === "marking" && !resumed.current) { resumed.current = true; runMarking(); }
+    if (attempt?.status === "marking" && !blank && !resumed.current) { resumed.current = true; runMarking(); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [attempt?.status]);
 
@@ -129,14 +144,21 @@ const PracticeExam = ({ unitId, kind, serial, onClose, onViewAnswers }: Props) =
     return (
       <div className="max-w-[560px]">
         {back}
-        <label className="flex min-h-11 cursor-pointer items-center gap-3 text-base">
+        <h2 className="font-literata text-2xl">Attempt this paper</h2>
+        {intro && <p className="mt-2 font-geist-mono text-sm text-ink-muted">{intro.questions} questions · {intro.marks} marks · {intro.minutes} minutes</p>}
+        <ol className="mt-5 flex list-decimal flex-col gap-1.5 pl-5 text-base text-ink-muted">
+          <li>Answer each question by typing, or add a photo of your written working.</li>
+          <li>Your answers save as you go, so you can leave and come back.</li>
+          <li>Hand in when you are ready. The paper is marked once by AI, and you see your marks and the topics to revise.</li>
+        </ol>
+        <label className="mt-6 flex min-h-11 cursor-pointer items-center gap-3 text-base">
           <input type="checkbox" checked={timed} onChange={(e) => setTimed(e.target.checked)} className="size-5 accent-[hsl(var(--primary))]" />
           Time me (the paper's own time limit)
         </label>
         <button onClick={start} disabled={starting} className={`${primary} mt-6`}>
-          {starting ? <><CircleNotch size={18} className="animate-spin" /> Starting…</> : "Start"}
+          {starting ? <><CircleNotch size={18} className="animate-spin" /> Starting…</> : "Start attempt"}
         </button>
-        {error && <p className="mt-3 text-base text-danger" role="alert">{error}</p>}
+        {error &&<p className="mt-3 text-base text-danger" role="alert">{error}</p>}
       </div>
     );
   }
@@ -152,6 +174,20 @@ const PracticeExam = ({ unitId, kind, serial, onClose, onViewAnswers }: Props) =
           <button onClick={runMarking} className={primary}>Try again</button>
           <button onClick={onClose} className={quiet}>Back to the paper</button>
         </div>
+      </div>
+    );
+  }
+
+  if (attempt.status === "marking" && blank && !marking) {
+    return (
+      <div className="max-w-[560px]">
+        {back}
+        <p className="text-lg font-medium">This paper was handed in with no answers.</p>
+        <p className="mt-2 text-base text-ink-muted">There is nothing to mark. Start again to write your answers.</p>
+        <button onClick={restart} disabled={starting} className={`${primary} mt-6`}>
+          {starting ? <><CircleNotch size={18} className="animate-spin" /> Starting…</> : "Start again"}
+        </button>
+        {restartError && <p className="mt-3 text-base text-danger" role="alert">{restartError}</p>}
       </div>
     );
   }
@@ -247,18 +283,24 @@ const Runner = ({ attempt, unitId, kind, userId, onClose, onSubmit }: { attempt:
     return () => clearInterval(t);
   }, [deadline]);
   const expired = deadline > 0 && now >= deadline;
-  useEffect(() => { if (expired) submit(); }, [expired]); // eslint-disable-line react-hooks/exhaustive-deps
+  // A paper opened after its time already ran out (the clock keeps going while the student is away) is not handed in on its own:
+  // the student never saw it, and a paper can be marked only once.
+  const expiredOnOpen = useRef(expired);
 
   const answered = (n: string) => !!(given[n]?.text.trim() || given[n]?.files.length);
   const unanswered = useMemo(() => paper.questions.filter((p) => !answered(p.number)).length, [given]); // eslint-disable-line react-hooks/exhaustive-deps
+  const blank = unanswered === paper.questions.length;
+  // Time running out hands in whatever is written, but never an empty paper.
+  useEffect(() => { if (expired && !expiredOnOpen.current && !blank) submit(); }, [expired]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (confirming) {
     return (
       <div ref={wrap} className="max-w-[560px] scroll-mt-32">
         <p className="text-lg font-medium">Hand in your paper?</p>
         <p className="mt-2 text-base text-ink-muted">
-          {unanswered > 0 ? `${unanswered} question${unanswered === 1 ? " is" : "s are"} not answered. ` : ""}
-          You can have a paper marked once, so you will not be able to change your answers after this.
+          {blank
+            ? "Nothing is answered yet. Write an answer to at least one question first."
+            : `${unanswered > 0 ? `${unanswered} question${unanswered === 1 ? " is" : "s are"} not answered. ` : ""}You can have a paper marked once, so you will not be able to change your answers after this.`}
         </p>
         {!consented && (
           <label className="mt-4 flex cursor-pointer items-start gap-3 text-base">
@@ -267,7 +309,7 @@ const Runner = ({ attempt, unitId, kind, userId, onClose, onSubmit }: { attempt:
           </label>
         )}
         <div className="mt-6 flex flex-wrap gap-3">
-          <button onClick={submit} disabled={!consented && !agree} className={primary}>Hand in and mark</button>
+          <button onClick={submit} disabled={blank || (!consented && !agree)} className={primary}>Hand in and mark</button>
           <button onClick={() => setConfirming(false)} className={quiet}>Keep working</button>
         </div>
       </div>
@@ -280,7 +322,7 @@ const Runner = ({ attempt, unitId, kind, userId, onClose, onSubmit }: { attempt:
         <button onClick={onClose} className="inline-flex min-h-11 items-center gap-2 text-sm font-medium text-ink-muted hover:text-ink"><ArrowLeft size={16} /> Leave (saved)</button>
         <div className="flex items-center gap-4 font-geist-mono text-sm tabular-nums text-ink-muted">
           <span>{saved ? "Saved" : "Saving…"}</span>
-          {deadline > 0 && <span className={deadline - now < 300000 ? "text-danger" : ""} role="timer">{clock(deadline - now)}</span>}
+          {deadline > 0 && <span className={deadline - now < 300000 ? "text-danger" : ""} role="timer">{expired ? "Time is up" : clock(deadline - now)}</span>}
         </div>
       </div>
 

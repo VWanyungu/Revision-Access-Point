@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { btnPrimary, btnQuiet, btnQuietSoft } from "@/components/pay/PayKit";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CircleNotch, Info } from "@phosphor-icons/react";
 import { supabase } from "@/database/supabase";
 import { MixedContentRenderer } from "@/components/study/MixedContentRenderer";
@@ -54,9 +54,21 @@ const PredictionsPanel = ({ unitId, onViewAnswers, onUpgradeAi }: { unitId: numb
     retry: false,
   });
 
+  // Only when this kind has too few past papers are the others checked: the tabs are worth showing only if one of them can be forecast.
+  const siblings = useQueries({
+    queries: KINDS.filter((k) => k.id !== kind).map((k) => ({
+      queryKey: ["forecast", unitId, k.id],
+      queryFn: () => fetchForecast(unitId, k.id),
+      enabled: data?.status === "not_enough",
+      staleTime: 5 * 60 * 1000,
+      retry: false,
+    })),
+  });
+  const showTabs = data?.status !== "not_enough" || siblings.some((s) => s.data?.status === "ready" || s.data?.status === "preparing");
+
   return (
     <div>
-      <div role="tablist" aria-label="Which paper to forecast" className="mb-8 inline-flex rounded-full bg-field p-1">
+      {showTabs && <div role="tablist" aria-label="Which paper to forecast" className="mb-8 inline-flex rounded-full bg-field p-1">
         {KINDS.map((k) => (
           <button
             key={k.id} role="tab" aria-selected={kind === k.id} onClick={() => setKind(k.id)}
@@ -65,7 +77,7 @@ const PredictionsPanel = ({ unitId, onViewAnswers, onUpgradeAi }: { unitId: numb
             {k.label}
           </button>
         ))}
-      </div>
+      </div>}
 
       {isLoading && <p className="flex items-center gap-2 text-base text-ink-muted" role="status"><CircleNotch size={18} className="animate-spin" /> Reading the past papers…</p>}
 
@@ -114,41 +126,82 @@ const PredictionsPanel = ({ unitId, onViewAnswers, onUpgradeAi }: { unitId: numb
   );
 };
 
-const LEVEL_LABEL: Record<ForecastTopic["level"], string> = { high: "High", medium: "Medium", low: "Low", none: "Unlikely" };
 
-/** Which topics the next paper is likely to cover, most likely first, each with the reason from the past papers. */
+const SEGMENTS = 10;
+const SPRING = "ease-[cubic-bezier(0.32,0.72,0,1)]";
+const LEVEL_FILL: Record<ForecastTopic["level"], string> = { high: "bg-brand-solid", medium: "bg-brand/60", low: "bg-ink-muted/50", none: "bg-ink-muted/30" };
+
+/** A meter of ten segments that fill in one after another when the panel opens. */
+const Meter = ({ t, on, className = "" }: { t: ForecastTopic; on: boolean; className?: string }) => {
+  const filled = Math.round(Math.min(100, Math.max(0, t.percent)) / SEGMENTS);
+  return (
+    <div className={`flex gap-1 ${className}`} role="img" aria-label={`${Math.round(t.percent)} percent likely`}>
+      {Array.from({ length: SEGMENTS }, (_, i) => (
+        <span key={i} className="relative h-1 flex-1 overflow-hidden rounded-full bg-line">
+          {i < filled && <span className={`absolute inset-0 rounded-full ${LEVEL_FILL[t.level]} transition-[transform,opacity] duration-700 ${SPRING} ${on ? "scale-x-100 opacity-100" : "origin-left scale-x-0 opacity-0"}`} style={{ transitionDelay: `${i * 60}ms` }} />}
+        </span>
+      ))}
+    </div>
+  );
+};
+
+/** Which topics the next paper is likely to cover: the top three as cards, the rest as a ranked list, each with the reason from the past papers. */
 const Likelihood = ({ forecast }: { forecast: Forecast }) => {
   const [open, setOpen] = useState(false);
+  const [on, setOn] = useState(false);
+  // Meters start empty and fill a frame after opening, so the fill animates instead of appearing.
+  useEffect(() => {
+    if (!open) return;
+    const r = requestAnimationFrame(() => setOn(true));
+    return () => { cancelAnimationFrame(r); setOn(false); };
+  }, [open]);
   const topics = [...forecast.topics].sort((a, b) => b.percent - a.percent);
   if (topics.length === 0) return null;
+  const [lead, rest] = [topics.slice(0, 3), topics.slice(3)];
   return (
-    <section aria-label="Topic likelihood" className="mb-12 max-w-[720px]">
+    <section aria-label="Topic likelihood" className="mb-12">
       {/* Hidden until asked for: most students only want the practice paper below. */}
       <button
         type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} aria-controls="likely-topics"
-        className="inline-flex min-h-11 items-center gap-2 rounded-full bg-field px-5 text-base font-medium transition-colors duration-300 hover:bg-field-strong"
+        className="inline-flex min-h-11 items-center gap-2 rounded-full bg-field px-5 text-base font-medium transition-[background-color,transform] duration-500 ease-[cubic-bezier(0.32,0.72,0,1)] hover:bg-field-strong active:scale-[0.98]"
       >
         {open ? "Hide likely topics" : "Show likely topics"}
       </button>
-      {open && <>
-      <p className="mt-4 text-sm text-ink-muted">
-        An estimate from {forecast.based_on.length} past {forecast.based_on.length === 1 ? "paper" : "papers"}. It shows what is more likely, not what will come up.
-      </p>
-      <ul id="likely-topics" className="mt-4 flex flex-col">
-        {topics.map((t) => (
-          <li key={t.topic_id} className="border-b border-line py-4 first:border-t">
-            <div className="flex items-baseline justify-between gap-4">
-              <p className="min-w-0 text-base font-medium">{t.title}</p>
-              <p className="shrink-0 text-sm tabular-nums text-ink-muted">{LEVEL_LABEL[t.level]}, {Math.round(t.percent)}%</p>
-            </div>
-            <div className="mt-2 h-1 overflow-hidden rounded-full bg-line" role="img" aria-label={`${Math.round(t.percent)} percent likely`}>
-              <div className="h-full w-full origin-left rounded-full bg-brand-solid" style={{ transform: `scaleX(${Math.min(1, Math.max(0, t.percent / 100))})` }} />
-            </div>
-            {t.reason && <p className="mt-2 text-sm text-ink-muted">{t.reason}</p>}
-          </li>
-        ))}
-      </ul>
-      </>}
+      {open && (
+        <div id="likely-topics" className="mt-6">
+          <p className="text-sm text-ink-muted">
+            An estimate from {forecast.based_on.length} past {forecast.based_on.length === 1 ? "paper" : "papers"}. It shows what is more likely, not what will come up.
+          </p>
+
+          <ol className="mt-4 grid gap-3 md:grid-cols-3">
+            {lead.map((t, i) => (
+              <li key={t.topic_id} className="flex flex-col rounded-xl bg-field p-4">
+                <span className="text-xs text-ink-muted">{String(i + 1).padStart(2, "0")}</span>
+                <p className="mt-4 text-3xl tabular-nums leading-none">{Math.round(t.percent)}<span className="ml-0.5 text-base text-ink-muted">%</span></p>
+                <Meter t={t} on={on} className="mt-3" />
+                <p className="mt-4 font-literata text-base leading-snug">{t.title}</p>
+                {t.reason && <p className="mt-1.5 text-sm text-ink-muted">{t.reason}</p>}
+              </li>
+            ))}
+          </ol>
+
+          {rest.length > 0 && (
+            <ol className="mt-3 px-4">
+              {rest.map((t, i) => (
+                <li key={t.topic_id} className="py-3">
+                  <div className="grid grid-cols-[1.75rem_1fr_auto] items-center gap-x-3 gap-y-2 md:grid-cols-[1.75rem_1fr_9rem_3rem]">
+                    <span className="text-xs text-ink-muted">{String(i + 4).padStart(2, "0")}</span>
+                    <p className="min-w-0 text-base font-medium">{t.title}</p>
+                    <p className="text-right text-sm tabular-nums text-ink-muted md:order-last">{Math.round(t.percent)}%</p>
+                    <Meter t={t} on={on} className="col-span-3 col-start-1 md:col-span-1 md:col-start-auto" />
+                  </div>
+                  {t.reason && <p className="mt-1.5 text-sm text-ink-muted md:pl-10">{t.reason}</p>}
+                </li>
+              ))}
+            </ol>
+          )}
+        </div>
+      )}
     </section>
   );
 };
@@ -198,8 +251,8 @@ const PracticePaper = ({ unitId, kind, topics, onViewAnswers }: { unitId: number
   const { data: attempts = [] } = useQuery({
     queryKey: ["practice-attempts", unitId],
     queryFn: async () => {
-      const { data } = await supabase.from("practice_attempts").select("kind, paper_serial, status, marked_at, result").eq("unit_id", unitId).order("paper_serial", { ascending: false });
-      return (data ?? []) as { kind: Kind; paper_serial: number; status: string; marked_at: string | null; result: { score: number; total: number } | null }[];
+      const { data } = await supabase.from("practice_attempts").select("kind, paper_serial, status, marked_at, result, answers").eq("unit_id", unitId).order("paper_serial", { ascending: false });
+      return (data ?? []) as { kind: Kind; paper_serial: number; status: string; marked_at: string | null; result: { score: number; total: number } | null; answers: Record<string, { text?: string; files?: string[] }> | null }[];
     },
   });
   const [examSerial, setExamSerial] = useState<number | null>(null);
@@ -216,15 +269,15 @@ const PracticePaper = ({ unitId, kind, topics, onViewAnswers }: { unitId: number
 
   if (examSerial !== null) {
     return (
-      <section ref={top} className="max-w-[720px] scroll-mt-32" aria-label="Practice paper">
-        <PracticeExam unitId={unitId} kind={kind} serial={examSerial} onClose={() => { setExamSerial(null); queryClient.invalidateQueries({ queryKey: ["practice-attempts", unitId] }); }} onViewAnswers={onViewAnswers} />
+      <section ref={top} className="mx-auto max-w-[720px] scroll-mt-32" aria-label="Practice paper">
+        <PracticeExam unitId={unitId} kind={kind} serial={examSerial} intro={paper ? { questions: paper.paper.questions.length, marks: paper.paper.total_marks, minutes: paper.paper.duration_minutes } : undefined} onClose={() => { setExamSerial(null); queryClient.invalidateQueries({ queryKey: ["practice-attempts", unitId] }); }} onViewAnswers={onViewAnswers} />
       </section>
     );
   }
 
 
   return (
-    <section ref={top} className="max-w-[720px] scroll-mt-32" aria-label="Practice paper">
+    <section ref={top} className="mx-auto max-w-[720px] scroll-mt-32" aria-label="Practice paper">
       {isLoading && <p className="flex items-center gap-2 text-base text-ink-muted" role="status"><CircleNotch size={18} className="animate-spin" /> Checking for your paper…</p>}
 
       {!isLoading && !paper && (
@@ -247,6 +300,27 @@ const PracticePaper = ({ unitId, kind, topics, onViewAnswers }: { unitId: number
           </p>
           {paper.meta.outdated && <p className="mt-2 text-sm text-ink-muted">New past papers have been added since this was written. Updating it is free.</p>}
 
+          {/* The way in to answering: this page only shows the questions, answers are written (and marked) in the attempt. */}
+          {serial !== undefined && (() => {
+            const total = paper.paper.questions.length;
+            const done = Object.values(mine?.answers ?? {}).filter((v) => v.text?.trim() || v.files?.length).length;
+            const [title, sub, cta] =
+              !mine ? ["Try this paper yourself", "Write your answers, then hand in to have them marked. You get your marks and the topics to revise.", "Start attempt"]
+              : mine.status === "marked" && mine.result ? [`You scored ${mine.result.score} of ${mine.result.total}`, "See which questions lost marks and the model answers.", "View my marks"]
+              : mine.status === "marking" && done === 0 ? ["This attempt was handed in empty", "Nothing was written, so there is nothing to mark. Start again to answer it.", "Start again"]
+              : mine.status === "marking" ? ["Marking your attempt", "This can take a few minutes.", "See progress"]
+              : [done === 0 ? "Your attempt is open" : "Your attempt is in progress", `${done} of ${total} questions answered. Your answers are saved as you type.`, "Continue attempt"];
+            return (
+              <div className="mt-5 flex flex-wrap items-center justify-between gap-x-6 gap-y-3 rounded-2xl bg-field p-4">
+                <div className="min-w-0">
+                  <p className="text-base font-medium">{title}</p>
+                  <p className="mt-0.5 text-sm text-ink-muted">{sub}</p>
+                </div>
+                <button onClick={() => setExamSerial(serial)} className={btnPrimary}>{cta}</button>
+              </div>
+            );
+          })()}
+
           <ol className="mt-6 flex flex-col">
             {paper.paper.questions.map((q) => (
               <li key={q.number} className="border-t border-line py-5 first:border-t-0 first:pt-0">
@@ -267,11 +341,6 @@ const PracticePaper = ({ unitId, kind, topics, onViewAnswers }: { unitId: number
           </ol>
 
           <div className="mt-4 flex flex-wrap items-center gap-2 md:gap-3">
-            {serial !== undefined && (
-              <button onClick={() => setExamSerial(serial)} className={btnPrimary}>
-                {mine?.status === "marked" ? "My marks" : mine ? "Continue" : "Take paper"}
-              </button>
-            )}
             {onViewAnswers && (
               <button
                 onClick={() => paper.answers && onViewAnswers(paper.answers, paper.paper.title)}
