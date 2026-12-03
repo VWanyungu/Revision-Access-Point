@@ -315,6 +315,15 @@ const UnitDashboard = ({ unitId, onNavigate, onGenerateQuiz, onCustomQuiz, onGen
     ? resources.filter((r) => r.name.toLowerCase().includes(query.trim().toLowerCase()))
     : [];
 
+  // The forecast needs papers that say which kind and year they are; the server counts them the same way.
+  const paperCounts = useMemo(() => {
+    const dated = papers.filter((p) => p.paper_kind && p.academic_year);
+    return {
+      exams: dated.filter((p) => p.paper_kind === "exam" || p.paper_kind === "supplementary").length,
+      cats: dated.filter((p) => p.paper_kind === "cat1" || p.paper_kind === "cat2").length,
+    };
+  }, [papers]);
+
   const byYear = useMemo(() => {
     const map = new Map<string, Record<string, Resource | undefined>>();
     papers.forEach((p) => {
@@ -737,14 +746,14 @@ const UnitDashboard = ({ unitId, onNavigate, onGenerateQuiz, onCustomQuiz, onGen
                 </>
               )
             ) : libTutorials.length === 0 ? (
-              <EmptyState title="No tutorials yet" message="Tutorials for this unit will appear here once they are uploaded." />
+              <EmptyState title="Nothing in the library" message="Resources that are not matched to a topic in the syllabus appear here. Everything for this unit is already in a topic." />
             ) : (
               <div className="grid gap-x-8 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">{libTutorials.map(tutorialCard)}</div>
             )}
           </Section>}
 
           {/* Predictions: the topics the next CAT or exam is likely to cover */}
-          {view === "predictions" && <Section id="predictions" title="Predictions" bare><PredictionsPanel unitId={unitId} onViewAnswers={onViewPracticeAnswers} onUpgradeAi={onUpgradeAi} /></Section>}
+          {view === "predictions" && <Section id="predictions" title="Predictions" bare><PredictionsPanel unitId={unitId} have={paperCounts} noSyllabus={noSyllabus} onViewAnswers={onViewPracticeAnswers} onUpgradeAi={onUpgradeAi} /></Section>}
         </>
       )}
 

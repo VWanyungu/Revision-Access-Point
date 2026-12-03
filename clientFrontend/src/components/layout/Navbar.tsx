@@ -47,9 +47,11 @@ const Navbar = ({ currentPage, onLogout, onNavigate }: NavbarProps) => {
   return (
     // Sticky wrapper ignores the pointer so only the pill itself is clickable; page content scrolls beneath it.
     <header className="pointer-events-none sticky top-0 z-50 px-3 pt-3 font-geist md:px-6 md:pt-4">
+      {/* The timer is its own pill beside the nav; on a phone it wraps onto a second row. */}
+      <div className="mx-auto flex max-w-4xl flex-wrap items-center justify-center gap-2">
       <nav
         aria-label="Main"
-        className="pointer-events-auto mx-auto flex w-full max-w-3xl items-center gap-1 rounded-full bg-surface/70 p-1.5 pl-4 text-ink ring-1 ring-line/60 backdrop-blur-xl"
+        className="pointer-events-auto flex w-full items-center gap-1 rounded-full bg-surface/70 p-1.5 pl-4 text-ink ring-1 ring-line/60 backdrop-blur-xl md:w-auto md:max-w-3xl md:flex-1"
       >
         <Link
           to="/"
@@ -75,7 +77,6 @@ const Navbar = ({ currentPage, onLogout, onNavigate }: NavbarProps) => {
         </div>
 
         <div className="ml-auto flex items-center gap-1 md:ml-1">
-          <NavTimer />
           <ModeToggle />
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -113,6 +114,8 @@ const Navbar = ({ currentPage, onLogout, onNavigate }: NavbarProps) => {
           </DropdownMenu>
         </div>
       </nav>
+      <NavTimer />
+      </div>
     </header>
   );
 };

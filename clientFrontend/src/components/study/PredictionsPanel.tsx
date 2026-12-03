@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { btnPrimary, btnQuiet, btnQuietSoft } from "@/components/pay/PayKit";
-import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CircleNotch, Info } from "@phosphor-icons/react";
 import { supabase } from "@/database/supabase";
 import { MixedContentRenderer } from "@/components/study/MixedContentRenderer";
@@ -43,29 +43,32 @@ const KINDS: { id: Kind; label: string }[] = [
 const fetchForecast = (unitId: number, kind: Kind) => callFunction<Result>("predict-forecast", { unitId, kind });
 
 /** The topic forecast for a unit's next CAT or exam. An estimate from past papers, shown as relative likelihood. */
-const PredictionsPanel = ({ unitId, onViewAnswers, onUpgradeAi }: { unitId: number; onViewAnswers?: (data: AnswersData, title: string) => void; onUpgradeAi?: () => void }) => {
-  const [kind, setKind] = useState<Kind>("exam");
+const PredictionsPanel = ({ unitId, have, noSyllabus, onViewAnswers, onUpgradeAi }: {
+  unitId: number;
+  /** Past papers already loaded for the unit, so too few is known at once with no request. Same rule as the predict-forecast function. */
+  have: { exams: number; cats: number };
+  noSyllabus: boolean;
+  onViewAnswers?: (data: AnswersData, title: string) => void;
+  onUpgradeAi?: () => void;
+}) => {
+  const enough = (k: Kind) => (k === "exam" ? have.exams >= 2 : have.cats >= 1 && have.exams >= 1);
+  const forecastable = KINDS.filter((k) => enough(k.id));
+  const [kind, setKind] = useState<Kind>(enough("exam") ? "exam" : forecastable[0]?.id ?? "exam");
+  const need = kind === "exam" ? "at least two past exams" : "at least one past CAT and one past exam";
+  const known = noSyllabus || !enough(kind);
 
   const { data, error, isLoading, refetch } = useQuery({
     queryKey: ["forecast", unitId, kind],
     queryFn: () => fetchForecast(unitId, kind),
+    enabled: !known,
     // While the past papers are still being read, ask again until they are done.
     refetchInterval: (q) => (q.state.data?.status === "preparing" ? 8000 : false),
     staleTime: 5 * 60 * 1000,
     retry: false,
   });
 
-  // Only when this kind has too few past papers are the others checked: the tabs are worth showing only if one of them can be forecast.
-  const siblings = useQueries({
-    queries: KINDS.filter((k) => k.id !== kind).map((k) => ({
-      queryKey: ["forecast", unitId, k.id],
-      queryFn: () => fetchForecast(unitId, k.id),
-      enabled: data?.status === "not_enough",
-      staleTime: 5 * 60 * 1000,
-      retry: false,
-    })),
-  });
-  const showTabs = data?.status !== "not_enough" || siblings.some((s) => s.data?.status === "ready" || s.data?.status === "preparing");
+  // The tabs are worth showing only when more than one paper can be forecast.
+  const showTabs = !noSyllabus && forecastable.length > 1;
 
   return (
     <div>
@@ -79,6 +82,10 @@ const PredictionsPanel = ({ unitId, onViewAnswers, onUpgradeAi }: { unitId: numb
           </button>
         ))}
       </div>}
+
+      {noSyllabus && <EmptyState title="No syllabus yet" message="This unit has no syllabus, so its topics cannot be forecast." />}
+
+      {!noSyllabus && !enough(kind) && <EmptyState title="Not enough past papers yet" message={`There are too few to forecast this unit. It needs ${need}.`} />}
 
       {isLoading && <p className="flex items-center gap-2 text-base text-ink-muted" role="status"><CircleNotch size={18} className="animate-spin" /> Reading the past papers…</p>}
 

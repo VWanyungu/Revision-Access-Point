@@ -29,7 +29,7 @@ const NavTimer = () => {
   const progress = ((t.total - t.left) / t.total) * 100;
 
   return (
-    <div className="relative flex items-center gap-0.5 overflow-hidden rounded-full bg-field py-0.5 pl-3 pr-0.5">
+    <div className="pointer-events-auto relative flex shrink-0 items-center gap-0.5 overflow-hidden rounded-full bg-surface/70 p-1.5 pl-4 text-ink ring-1 ring-line/60 backdrop-blur-xl">
       <span className="hidden text-xs font-medium text-ink-muted sm:inline">{LABEL[t.mode]}</span>
       <span role="timer" aria-label={`${LABEL[t.mode]}, ${Math.floor(t.left / 60)} minutes ${t.left % 60} seconds left`} className="mx-1.5 font-geist-mono text-sm tabular-nums">
         {clock(t.left)}
@@ -37,14 +37,14 @@ const NavTimer = () => {
       <button
         onClick={t.toggle}
         aria-label={t.running ? "Pause timer" : "Start timer"}
-        className="flex size-11 items-center justify-center rounded-full bg-primary md:size-8 text-primary-foreground transition-[transform,background-color] duration-500 ease-[cubic-bezier(0.32,0.72,0,1)] hover:bg-primary-dark active:scale-95"
+        className="flex size-11 items-center justify-center rounded-full bg-primary md:size-9 text-primary-foreground transition-[transform,background-color] duration-500 ease-[cubic-bezier(0.32,0.72,0,1)] hover:bg-primary-dark active:scale-95"
       >
         {t.running ? <Pause size={14} weight="fill" /> : <Play size={14} weight="fill" />}
       </button>
 
       <Popover>
         <PopoverTrigger asChild>
-          <button aria-label="Timer settings" className="flex size-11 items-center justify-center rounded-full text-ink-muted transition-colors md:size-8 duration-300 hover:text-ink">
+          <button aria-label="Timer settings" className="flex size-11 items-center justify-center rounded-full text-ink-muted transition-colors md:size-9 duration-300 hover:text-ink">
             <Gear size={16} />
           </button>
         </PopoverTrigger>
