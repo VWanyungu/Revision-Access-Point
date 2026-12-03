@@ -9,7 +9,8 @@ import {
 import { getResources } from "@/database/utils";
 import { supabase } from "@/database/supabase";
 import { useAuth } from "@/context/AuthContext";
-import { EASE, formatDate } from "@/components/pay/PayKit";
+import { EASE, formatDate, InkButton } from "@/components/pay/PayKit";
+import EmptyState from "@/components/layout/EmptyState";
 import { useTimer } from "@/context/TimerContext";
 import PredictionsPanel from "./PredictionsPanel";
 import type { AnswersData } from "@/pages/AnswersPage";
@@ -591,17 +592,18 @@ const UnitDashboard = ({ unitId, onNavigate, onGenerateQuiz, onCustomQuiz, onGen
           {/* Syllabus */}
           {noSyllabus && (
             <section id="syllabus" hidden={!show("all", "syllabus")} className="scroll-mt-32">
-              <div className="mx-auto max-w-[1200px] px-5 py-12 md:px-10 md:py-16">
-                <h2 className="font-literata text-2xl">No syllabus</h2>
-                <p className="mt-3 max-w-[560px] text-base text-ink-muted">This unit has no syllabus yet, so its resources are not grouped into topics. Everything uploaded for it is in the Library.</p>
-                <button className={`${link} mt-4`} onClick={() => setView("library")}>Open the library <ArrowUpRight size={14} /></button>
-              </div>
+              <EmptyState
+                title="No syllabus yet"
+                message="This unit has no syllabus, so its resources are not grouped into topics. Everything uploaded for it is in the Library."
+              >
+                <InkButton arrow onClick={() => setView("library")}>Open the library</InkButton>
+              </EmptyState>
             </section>
           )}
           <section id="syllabus" hidden={noSyllabus || !show("all", "syllabus")} className="scroll-mt-32">
             <div className="mx-auto grid max-w-[1200px] grid-cols-[minmax(0,1fr)] px-5 py-12 md:grid-cols-[340px_minmax(0,1fr)] md:px-10 md:py-16">
               <aside className="hidden md:block md:pr-8">
-                <div className="sticky top-24">{topics.length ? topicList((i) => { setPicked(i); setTab("notes"); }) : <p className="text-base text-ink-muted">No notes uploaded yet.</p>}</div>
+                <div className="sticky top-24">{topics.length ? topicList((i) => { setPicked(i); setTab("notes"); }) : null}</div>
               </aside>
               <div className="md:border-l md:border-line md:pl-12">
                 {topic ? (
@@ -636,7 +638,7 @@ const UnitDashboard = ({ unitId, onNavigate, onGenerateQuiz, onCustomQuiz, onGen
                           {tab === "notes" && topic.notes.map(noteRow)}
                           {tab === "tutorials" && (topicTutorials.length
                             ? <div className="grid gap-8 sm:grid-cols-2">{topicTutorials.map(tutorialCard)}</div>
-                            : <p className="text-base text-ink-muted">No tutorials for this topic yet. Others for the unit are in the Library.</p>)}
+                            : <EmptyState compact title="No tutorials for this topic yet" message="Other tutorials for the unit are in the Library." />)}
                           {tab === "quiz" && (topicQuizzes.length ? (
                             <div className="flex max-w-[480px] flex-col items-start gap-2">
                               {topicQuizzes.map((c) => (
@@ -649,7 +651,7 @@ const UnitDashboard = ({ unitId, onNavigate, onGenerateQuiz, onCustomQuiz, onGen
                               ))}
                             </div>
                           ) : (
-                            <p className="text-base text-ink-muted">No quiz for this topic yet.</p>
+                            <EmptyState compact title="No quiz for this topic yet" message="Nothing has been prepared for it. You can still quiz yourself from any note." />
                           ))}
                         </motion.div>
                       </AnimatePresence>
@@ -657,7 +659,7 @@ const UnitDashboard = ({ unitId, onNavigate, onGenerateQuiz, onCustomQuiz, onGen
 
                   </>
                 ) : (
-                  <p className="text-base text-ink-muted">Nothing to show here until notes are uploaded for this unit.</p>
+                  <EmptyState title="No notes yet" message="Notes for this unit will appear here once they are uploaded." />
                 )}
               </div>
             </div>
@@ -666,7 +668,7 @@ const UnitDashboard = ({ unitId, onNavigate, onGenerateQuiz, onCustomQuiz, onGen
           {/* Past papers */}
           {show("all", "papers") && <Section id="papers" title="Past papers" bare={view !== "all"}>
             {byYear.length === 0 ? (
-              <p className="text-base text-ink-muted">No past papers uploaded for this unit yet.</p>
+              <EmptyState title="No past papers yet" message="Papers uploaded for this unit will appear here." />
             ) : (
               <>
               {/* One row per academic year that has papers; opening it lists them. */}
@@ -716,7 +718,7 @@ const UnitDashboard = ({ unitId, onNavigate, onGenerateQuiz, onCustomQuiz, onGen
           {show("all", "library") && <Section id="library" title="Library" bare={view !== "all"}>
             {noSyllabus ? (
               resources.length === 0 ? (
-                <p className="text-base text-ink-muted">Nothing has been uploaded for this unit yet.</p>
+                <EmptyState title="Nothing in the library yet" message="Notes, papers and videos for this unit will appear here once they are uploaded." />
               ) : (
                 <>
                   <div role="group" aria-label="Filter by type" className="mb-6 flex flex-wrap gap-2">
@@ -735,7 +737,7 @@ const UnitDashboard = ({ unitId, onNavigate, onGenerateQuiz, onCustomQuiz, onGen
                 </>
               )
             ) : libTutorials.length === 0 ? (
-              <p className="text-base text-ink-muted">Nothing in the library for this unit yet.</p>
+              <EmptyState title="No tutorials yet" message="Tutorials for this unit will appear here once they are uploaded." />
             ) : (
               <div className="grid gap-x-8 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">{libTutorials.map(tutorialCard)}</div>
             )}

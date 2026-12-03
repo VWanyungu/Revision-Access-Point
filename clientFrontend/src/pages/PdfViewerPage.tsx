@@ -5,6 +5,7 @@ import "react-pdf/dist/Page/AnnotationLayer.css";
 import "react-pdf/dist/Page/TextLayer.css";
 import pdfWorker from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import { InkButton, QuietButton } from "@/components/pay/PayKit";
+import EmptyState from "@/components/layout/EmptyState";
 
 pdfjs.GlobalWorkerOptions.workerSrc = pdfWorker;
 
@@ -102,10 +103,10 @@ export default function PdfViewerPage({ url, title, onBack, kind, onQuiz, onMode
 
   if (!url) {
     return (
-      <div className="mx-auto flex min-h-[60vh] max-w-md flex-col items-start justify-center gap-4 px-5 font-geist">
-        <h1 className="font-literata text-xl">No paper selected</h1>
-        <p className="text-base text-ink-muted">Pick a paper from your unit and it will open here.</p>
-        <QuietButton tone="soft" onClick={onBack}>Back to resources</QuietButton>
+      <div className="font-geist">
+        <EmptyState className="min-h-[60vh] justify-center" title="No paper selected" message="Pick a paper from your unit and it will open here.">
+          <QuietButton tone="soft" onClick={onBack}>Back to resources</QuietButton>
+        </EmptyState>
       </div>
     );
   }

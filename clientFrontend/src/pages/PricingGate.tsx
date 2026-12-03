@@ -2,6 +2,8 @@ import { useState } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import { useQuery } from "@tanstack/react-query";
 import { EnvelopeSimple } from "@phosphor-icons/react";
+import { btnQuietSoft } from "@/components/pay/PayKit";
+import EmptyState from "@/components/layout/EmptyState";
 import { useAuth } from "@/context/AuthContext";
 import { getInstitutions, getSchools, getDepartmentsBySchoolId } from "@/database/utils";
 import MpesaPaymentDialog from "@/components/payment/MpesaPaymentDialog";
@@ -239,21 +241,19 @@ const PricingGate = ({ onLogout, onSubscribed, onCancel, initial }: PricingGateP
               {[0, 1, 2, 3].map((i) => <div key={i} className="h-10 animate-pulse rounded-lg bg-field" />)}
             </div>
           ) : nothingYet || (data && data.units.length === 0) ? (
-            <div className="flex flex-col gap-3">
-              <h2 className="font-literata text-xl">Nothing uploaded for this {yearly ? "year" : "semester"} yet</h2>
-              <p className="text-base text-ink-muted">
-                We have no notes or papers for {courseLong} so far. Payment is turned off until there is something to
-                study.{SUPPORT_EMAIL ? " We can email you when the first files arrive." : ""}
-              </p>
+            <EmptyState
+              title={`Nothing uploaded for this ${yearly ? "year" : "semester"} yet`}
+              message={`We have no notes or papers for ${courseLong} so far. Payment is turned off until there is something to study.${SUPPORT_EMAIL ? " We can email you when the first files arrive." : ""}`}
+            >
               {SUPPORT_EMAIL && (
                 <a
                   href={`mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(`Tell me when ${courseLong} is ready`)}`}
-                  className="mt-1 flex h-11 w-fit items-center gap-2 rounded-full bg-field px-5 text-base font-medium transition-colors duration-500 hover:bg-field-strong"
+                  className={btnQuietSoft}
                 >
                   <EnvelopeSimple size={18} /> Email me when it is ready
                 </a>
               )}
-            </div>
+            </EmptyState>
           ) : (
             data && (
               <>

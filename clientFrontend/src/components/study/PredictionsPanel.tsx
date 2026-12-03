@@ -9,6 +9,7 @@ import PracticeExam from "./PracticeExam";
 import { callFunction, type ApiError } from "@/lib/callFunction";
 import ConfirmAction from "@/components/ui/confirm-action";
 import LoadFailed from "@/components/layout/LoadFailed";
+import EmptyState from "@/components/layout/EmptyState";
 
 type Kind = "cat1" | "cat2" | "exam";
 
@@ -106,14 +107,11 @@ const PredictionsPanel = ({ unitId, onViewAnswers, onUpgradeAi }: { unitId: numb
       )}
 
       {data?.status === "not_enough" && (
-        <div role="status" className="flex items-start gap-3 rounded-2xl bg-brand/10 p-4 text-base">
-          <Info size={20} className="mt-0.5 shrink-0 text-brand" />
-          <p>Not enough past papers yet to forecast this. It needs {data.need}.</p>
-        </div>
+        <EmptyState title="Not enough past papers yet" message={`There are too few to forecast this unit. It needs ${data.need}.`} />
       )}
 
       {data?.status === "no_syllabus" && (
-        <p className="max-w-[560px] text-base text-ink-muted">This unit has no syllabus yet, so topics cannot be forecast.</p>
+        <EmptyState title="No syllabus yet" message="This unit has no syllabus, so its topics cannot be forecast." />
       )}
 
       {data?.status === "ready" && (

@@ -6,6 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { TruncatedText } from "@/components/ui/truncated-text";
+import EmptyState from "@/components/layout/EmptyState";
 
 // PDF viewer imports removed - now handled by standalone page
 
@@ -318,9 +319,7 @@ export const ResourceTabs = ({ onGenerateQuiz, onGenerateAnswers, onViewResource
               </div>
 
               {tabResources.length === 0 && (
-                <div className="text-center py-12 text-muted-foreground">
-                  No {tab.label.toLowerCase()} available yet.
-                </div>
+                <EmptyState compact title={`No ${tab.label.toLowerCase()} yet`} message="They will appear here once they are uploaded." />
               )}
 
               {totalPages > 1 && (
@@ -527,9 +526,7 @@ export const DisplayResourceTabs = ({ resources }) => {
               </div>
 
               {tabResources.length === 0 && (
-                <div className="text-center py-12 text-muted-foreground">
-                  No {tab.label.toLowerCase()} available yet.
-                </div>
+                <EmptyState compact title={`No ${tab.label.toLowerCase()} yet`} message="They will appear here once they are uploaded." />
               )}
 
               {totalPages > 1 && (

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { motion, useReducedMotion } from "framer-motion";
-import { CaretLeft, CaretRight, Receipt, Sparkle } from "@phosphor-icons/react";
+import { CaretLeft, CaretRight, Sparkle } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/database/supabase";
 import { useAuth } from "@/context/AuthContext";
@@ -8,6 +8,7 @@ import PricingGate from "@/pages/PricingGate";
 import AiUpgradePage from "@/pages/AiUpgradePage";
 import { EASE, formatDate, InkButton, QuietButton } from "@/components/pay/PayKit";
 import LoadFailed from "@/components/layout/LoadFailed";
+import EmptyState from "@/components/layout/EmptyState";
 
 interface SubscriptionsPageProps {
   onNavigate: (page: string) => void;
@@ -206,14 +207,13 @@ const SubscriptionsPage = (_props: SubscriptionsPageProps) => {
             <div className="h-24 animate-pulse rounded-well bg-field" />
           </div>
         ) : subs.length === 0 ? (
-          <div className="mt-10 flex flex-col items-center rounded-tray bg-field/60 p-1.5 ring-1 ring-line">
-            <div className="flex w-full flex-col items-center rounded-[calc(2rem-0.375rem)] bg-surface px-6 py-16 text-center">
-              <span className="flex size-14 items-center justify-center rounded-full bg-field text-ink-muted"><Receipt size={26} /></span>
-              <h2 className="mt-6 text-xl font-medium">No passes yet</h2>
-              <p className="mt-2 max-w-sm text-base text-ink-muted">A semester pass opens every note, CAT and past paper for your unit. Pay once; nothing renews on its own.</p>
-              <div className="mt-8"><IslandButton onClick={startNew}>See the semester pass</IslandButton></div>
-            </div>
-          </div>
+          <EmptyState
+            className="mt-6"
+            title="No passes yet"
+            message="A semester pass opens every note, CAT and past paper for your unit. Pay once; nothing renews on its own."
+          >
+            <IslandButton onClick={startNew}>See the semester pass</IslandButton>
+          </EmptyState>
         ) : (
           <>
             <section className="mt-10 flex flex-col gap-4" aria-label="Active passes">

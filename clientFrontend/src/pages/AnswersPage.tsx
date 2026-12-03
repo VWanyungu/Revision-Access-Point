@@ -12,6 +12,7 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { EASE, QuietButton, formatDate } from "@/components/pay/PayKit";
 import ConfirmAction from "@/components/ui/confirm-action";
 import LoadFailed from "@/components/layout/LoadFailed";
+import EmptyState from "@/components/layout/EmptyState";
 
 interface MarksBreakdown {
   step: string;
@@ -256,10 +257,10 @@ export default function AnswersPage({ data, generating, title, onBack, onOpenPap
 
   if (!data) {
     return (
-      <div className="mx-auto max-w-[560px] px-5 pb-24 pt-10 md:pt-14 font-geist text-ink">
-        <h1 className="text-2xl font-medium">No answers yet</h1>
-        <p className="mt-3 text-base text-ink-muted">Open a past paper and choose Model answers.</p>
-        <QuietButton tone="soft" className="mt-6" onClick={onBack}>Back</QuietButton>
+      <div className="font-geist text-ink">
+        <EmptyState className="min-h-[60vh] justify-center" title="No answers yet" message="Open a past paper and choose Model answers.">
+          <QuietButton tone="soft" onClick={onBack}>Back</QuietButton>
+        </EmptyState>
       </div>
     );
   }
