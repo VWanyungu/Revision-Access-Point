@@ -11,8 +11,8 @@ const action = "inline-flex min-h-11 items-center text-sm font-medium transition
  * full width (16px gutters). Questions are separated by a hairline, and the model answer is a full-bleed tinted band.
  * The desktop layout (cards, two columns) stays in AnswersPage.
  */
-export const QuestionMobile = ({ q, index, last, onNext, onQuiz }: {
-  q: AnswerQuestion; index: number; last: boolean; onNext: () => void; onQuiz?: () => void;
+export const QuestionMobile = ({ q, index, last, onNext }: {
+  q: AnswerQuestion; index: number; last: boolean; onNext: () => void;
 }) => {
   const breakdown = q.marks_allocation?.breakdown ?? [];
   const steps = q.answer.working_steps ?? [];
@@ -82,10 +82,9 @@ export const QuestionMobile = ({ q, index, last, onNext, onQuiz }: {
         </div>
       )}
 
-      {(!last || onQuiz) && (
-        <div className="mt-3 flex items-center gap-6">
-          {onQuiz && <button onClick={onQuiz} className={`${action} text-brand`}>Quiz yourself</button>}
-          {!last && <button onClick={onNext} className={`${action} text-ink-muted`}>Next question</button>}
+      {!last && (
+        <div className="mt-3">
+          <button onClick={onNext} className={`${action} text-ink-muted`}>Next question</button>
         </div>
       )}
     </section>

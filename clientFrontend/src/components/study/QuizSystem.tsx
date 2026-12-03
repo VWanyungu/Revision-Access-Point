@@ -154,6 +154,8 @@ const QuizSystem = ({ onClose, resourcePublicAccessUrl, resourceTitle, onNeedAi,
   // Home > note / (Quiz /) current page. `quiz` adds the Quiz crumb; `toQuiz` makes it clickable (only where leaving is safe).
   const bar = (page: string, opts: { quiz?: boolean; toQuiz?: () => void; right?: React.ReactNode } = {}) => (
     <PageCrumbs
+      inUnit
+      className="max-w-[544px] px-5 md:px-8"
       onHome={onClose}
       current={page}
       trail={[{ label: resourceTitle || "This note", onClick: onClose }, ...(opts.quiz ? [{ label: "Quiz", onClick: opts.toQuiz }] : [])]}
@@ -182,7 +184,7 @@ const QuizSystem = ({ onClose, resourcePublicAccessUrl, resourceTitle, onNeedAi,
           <div className="mt-8 flex items-start justify-between gap-4 border-t border-line pt-6">
             <div>
               <p className="text-base font-medium">Exam pace</p>
-              <p className="mt-1 text-sm text-ink-muted">{EXAM_SECONDS} seconds per question. Unanswered questions count as wrong when time runs out.</p>
+              <p className="mt-1 text-sm text-ink-muted">{EXAM_SECONDS} seconds per question.</p>
             </div>
             <Switch on={examPace} onChange={setExamPace} label="Exam pace" />
           </div>

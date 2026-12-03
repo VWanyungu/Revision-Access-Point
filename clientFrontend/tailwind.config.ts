@@ -46,6 +46,8 @@ export default {
         serif: ['Geist Variable', 'Geist', 'system-ui', 'sans-serif'],
         geist: ['Geist Variable', 'Geist', 'system-ui', 'sans-serif'],
         'geist-mono': ['Geist Mono Variable', 'Geist Mono', 'ui-monospace', 'monospace'],
+        // Model answers are set in a serif so they read apart from the question.
+        answer: ['Source Serif 4 Variable', 'Source Serif 4', 'Georgia', 'serif'],
         literata: ['Geist Variable', 'Geist', 'system-ui', 'sans-serif'],
       },
       colors: {

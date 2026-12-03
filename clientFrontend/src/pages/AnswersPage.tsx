@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useFocusTrap } from "@/hooks/useFocusTrap";
 import { motion, useReducedMotion } from "framer-motion";
 import {
-  ArrowRight, ArrowsClockwise, ArrowUpRight, ArrowUp, CaretDown, CircleHalf, DownloadSimple, Info, ListChecks, X,
+  ArrowRight, ArrowsClockwise, ArrowUp, CaretDown, CircleHalf, DownloadSimple, Info, ListChecks, X,
 } from "@phosphor-icons/react";
 import { StepRenderer } from "@/components/study/StepRenderer";
 import { MixedContentRenderer } from "@/components/study/MixedContentRenderer";
@@ -75,12 +75,14 @@ interface AnswersPageProps {
 }
 
 /*
- * Flat, warm-monochrome page: hairline #EAEAEA borders, charcoal text, muted #787774 for secondary text,
- * no shadows. Rank comes from size and weight: title 56 / question 28 / answer 18 / body 15 / labels 12.
+ * Flat, warm-monochrome page: no borders, charcoal text, muted #787774 for secondary text,
+ * no shadows. Rank comes from size and weight: title 56 / question 28 / answer 16 (serif) / body 15 / labels 14.
  */
-const label = "text-xs font-medium uppercase tracking-[0.08em] text-ink-muted";
+const label = "text-sm font-medium text-ink-muted";
+// Round icon-only button for the quiet utilities (download, regenerate).
+const icon = "flex size-11 items-center justify-center rounded-full bg-field text-ink-muted transition-[background-color,color,transform] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] hover:bg-field-strong hover:text-ink active:scale-[0.96] md:size-10";
 const badge = "inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium";
-const outline = "inline-flex items-center gap-2 rounded-full border border-line-soft bg-surface px-4 text-sm font-medium text-ink transition-[background-color,transform] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] hover:bg-field-soft active:scale-[0.98]";
+const outline = "inline-flex items-center gap-2 rounded-full bg-field px-4 text-sm font-medium text-ink transition-[background-color,transform] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] hover:bg-field-strong active:scale-[0.98]";
 
 const Generating = ({ title, onBack }: { title: string; onBack: () => void }) => (
   <div className="mx-auto max-w-[560px] px-5 pb-24 pt-10 md:pt-14 font-geist text-ink">
@@ -101,8 +103,8 @@ const Generating = ({ title, onBack }: { title: string; onBack: () => void }) =>
   </div>
 );
 
-const QuestionSection = ({ q, index, last, onNext, onQuiz }: {
-  q: AnswerQuestion; index: number; last: boolean; onNext: () => void; onQuiz?: () => void;
+const QuestionSection = ({ q, index, last, onNext }: {
+  q: AnswerQuestion; index: number; last: boolean; onNext: () => void;
 }) => {
   const reduce = useReducedMotion();
   const breakdown = q.marks_allocation?.breakdown ?? [];
@@ -116,7 +118,7 @@ const QuestionSection = ({ q, index, last, onNext, onQuiz }: {
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true, margin: "-8% 0px" }}
       transition={{ duration: 0.6, ease: [0.16, 1, 0.3, 1] }}
-      className="scroll-mt-28 rounded-xl border border-line-soft bg-surface p-6 md:p-10"
+      className="scroll-mt-28 rounded-xl bg-surface p-6 md:p-10"
     >
       {/* Where you are */}
       <div className="flex flex-wrap items-center gap-2">
@@ -129,9 +131,9 @@ const QuestionSection = ({ q, index, last, onNext, onQuiz }: {
       <h2 className="mt-4 max-w-[68ch] text-balance text-base font-medium text-ink-soft md:text-lg">{q.question_text}</h2>
 
       {/* The answer is what the student came for: the strongest block in the card */}
-      <div className="mt-6 rounded-lg bg-field-soft p-5 ring-1 ring-line md:p-7">
+      <div className="mt-6 rounded-lg bg-field-soft p-5 md:p-7">
         <p className={label}>Model answer</p>
-        <div className="mt-3 text-lg text-ink [&_p:last-child]:mb-0 [&_p]:mb-4">
+        <div className="mt-3 font-answer text-base leading-relaxed text-ink [&_p:last-child]:mb-0 [&_p]:mb-4">
           <MixedContentRenderer text={q.answer.final_answer} />
         </div>
       </div>
@@ -159,7 +161,7 @@ const QuestionSection = ({ q, index, last, onNext, onQuiz }: {
       )}
 
       {(keyPoints.length > 0 || breakdown.length > 0) && (
-        <div className="mt-8 grid gap-8 border-t border-line-soft pt-8 md:grid-cols-2 md:gap-12">
+        <div className="mt-8 grid gap-8 pt-2 md:grid-cols-2 md:gap-12">
           {keyPoints.length > 0 && (
             <div>
               <p className={label}>How to answer it</p>
@@ -175,7 +177,7 @@ const QuestionSection = ({ q, index, last, onNext, onQuiz }: {
               <p className={label}>How the marks are awarded</p>
               <ul className="mt-3 flex flex-col text-base text-ink-soft">
                 {breakdown.map((b, i) => (
-                  <li key={i} className="flex items-start justify-between gap-4 border-b border-line-soft py-2.5 first:pt-0 last:border-b-0">
+                  <li key={i} className="flex items-start justify-between gap-4 py-2 first:pt-0">
                     <span>{b.step}</span>
                     <span className="shrink-0 tabular-nums text-ink-muted">{b.marks}</span>
                   </li>
@@ -186,18 +188,11 @@ const QuestionSection = ({ q, index, last, onNext, onQuiz }: {
         </div>
       )}
 
-      {(!last || onQuiz) && (
-        <div className="mt-8 flex flex-wrap items-center gap-2">
-          {onQuiz && (
-            <button onClick={onQuiz} className={`${badge} h-11 gap-2 md:h-10 bg-info-bg px-4 text-sm text-info-fg transition-[opacity,transform] duration-300 hover:opacity-80 active:scale-[0.98]`}>
-              Quiz yourself <ArrowRight size={14} />
-            </button>
-          )}
-          {!last && (
-            <button onClick={onNext} className={`${outline} h-11 md:h-10`}>
-              Next: Question {index + 2} <ArrowRight size={14} />
-            </button>
-          )}
+      {!last && (
+        <div className="mt-8">
+          <button onClick={onNext} className={`${outline} h-11 md:h-10`}>
+            Next: Question {index + 2} <ArrowRight size={14} />
+          </button>
         </div>
       )}
     </motion.section>
@@ -215,16 +210,6 @@ export default function AnswersPage({ data, generating, title, onBack, onOpenPap
   const [pastHeader, setPastHeader] = useState(false);
   const mainRef = useRef<HTMLDivElement>(null);
   const trayRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!data || !mainRef.current) return;
-    const obs = new IntersectionObserver(
-      (entries) => entries.forEach((e) => e.isIntersecting && setActive(Number((e.target as HTMLElement).dataset.index))),
-      { rootMargin: "-30% 0px -60% 0px" },
-    );
-    mainRef.current.querySelectorAll("section[data-index]").forEach((el) => obs.observe(el));
-    return () => obs.disconnect();
-  }, [data, isMobile]);
 
   // The scroll-to-top button appears once the page header has scrolled out of view.
   useEffect(() => {
@@ -266,7 +251,14 @@ export default function AnswersPage({ data, generating, title, onBack, onOpenPap
   }
 
   const count = data.questions.length;
-  const jump = (i: number) => { setSheet(false); document.getElementById(`q-${i}`)?.scrollIntoView({ behavior: "smooth", block: "start" }); };
+  // One question at a time: jumping swaps the question, and brings the top of it into view if the page was scrolled past it.
+  const current = Math.min(active, count - 1);
+  const jump = (i: number) => {
+    setSheet(false);
+    setActive(i);
+    const top = mainRef.current?.getBoundingClientRect().top ?? 0;
+    if (top < 80) mainRef.current?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
+  };
   const heading = title || data.document_title;
 
   const list = (
@@ -275,8 +267,8 @@ export default function AnswersPage({ data, generating, title, onBack, onOpenPap
         <li key={i}>
           <button
             onClick={() => jump(i)}
-            aria-current={active === i ? "true" : undefined}
-            className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm transition-colors duration-300 ${active === i ? "bg-field-soft font-medium text-ink" : "text-ink-muted hover:bg-field-soft/70 hover:text-ink"}`}
+            aria-current={current === i ? "true" : undefined}
+            className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm transition-colors duration-300 ${current === i ? "bg-field-soft font-medium text-ink" : "text-ink-muted hover:bg-field-soft/70 hover:text-ink"}`}
           >
             <span className="w-9 shrink-0 text-sm text-ink-muted">{q.question_number}</span>
             <span className="min-w-0 flex-1 truncate">{q.question_text}</span>
@@ -295,10 +287,10 @@ export default function AnswersPage({ data, generating, title, onBack, onOpenPap
 
   return (
     <div className="font-geist text-ink">
-      <PageCrumbs onHome={onBack} trail={[{ label: heading, onClick: onOpenPaper }]} current="Model answers" />
+      <PageCrumbs inUnit className="max-w-[1200px] px-4 md:px-8" onHome={onBack} trail={[{ label: heading, onClick: onOpenPaper }]} current="Model answers" />
 
       <div className="mx-auto max-w-[1200px] px-4 pb-28 pt-8 md:px-8 md:pb-32 md:pt-10">
-        <header ref={headerRef}>
+        <header ref={headerRef} className="relative">
           <h1 className="text-balance text-2xl font-medium md:text-3xl">{heading}</h1>
 
           {/* Facts about this set of answers: one quiet line, not three headline numbers */}
@@ -309,23 +301,25 @@ export default function AnswersPage({ data, generating, title, onBack, onOpenPap
           <div className="mt-5 flex flex-wrap items-center gap-2">
             {onOpenPaper && (
               <button onClick={onOpenPaper} className="inline-flex h-11 items-center gap-2 rounded-full bg-primary px-5 text-sm md:h-10 font-medium text-primary-foreground transition-[background-color,transform] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] hover:bg-primary-dark active:scale-[0.98]">
-                Open the paper <ArrowUpRight size={14} />
+                Open the paper <ArrowRight size={14} />
               </button>
             )}
-            {downloadUrl && <a href={downloadUrl} target="_blank" rel="noreferrer" className={`${outline} hidden h-10 md:inline-flex`}>Download <DownloadSimple size={14} /></a>}
+            {onQuiz && <button onClick={onQuiz} className={`${outline} h-11 md:h-10`}>Quiz yourself <ArrowRight size={14} /></button>}
+            {downloadUrl && <a href={downloadUrl} target="_blank" rel="noreferrer" aria-label="Download the paper" title="Download the paper" className={`${icon} ml-1 hidden md:flex`}><DownloadSimple size={18} /></a>}
             {onRegenerate && (
               <ConfirmAction
                 title="Write a new version?"
-                description="This writes a new version of the answers for you. Your current version is kept and you can switch back."
+                description={`This writes a new version of the answers for you. Your current version is kept and you can switch back.${data.regenerationsLeft !== undefined ? ` You have ${data.regenerationsLeft} left for this paper.` : ""}`}
                 confirmLabel="Write a new version"
                 onConfirm={onRegenerate}
                 trigger={
                   <button
                     disabled={data.regenerationsLeft === 0}
-                    className={`${outline} h-10 text-ink-muted disabled:pointer-events-none disabled:opacity-40`}
-                    title={data.regenerationsLeft === 0 ? "You have used your regenerations for this paper" : undefined}
+                    className={`${icon} disabled:pointer-events-none disabled:opacity-40`}
+                    aria-label="Write a new version"
+                    title={data.regenerationsLeft === 0 ? "You have used your regenerations for this paper" : `Write a new version${data.regenerationsLeft !== undefined ? ` (${data.regenerationsLeft} left)` : ""}`}
                   >
-                    Regenerate{data.regenerationsLeft !== undefined ? ` (${data.regenerationsLeft} left)` : ""} <ArrowsClockwise size={14} />
+                    <ArrowsClockwise size={18} />
                   </button>
                 }
               />
@@ -339,9 +333,13 @@ export default function AnswersPage({ data, generating, title, onBack, onOpenPap
             </p>
           )}
 
-          <p className="mt-4 flex max-w-[60ch] items-start gap-2 text-sm text-ink-muted">
-            <Info size={16} className="mt-0.5 shrink-0" />
-            Written by AI from the paper. Use these to check your method, then confirm facts against your lecture notes.
+          {/* Sits bottom-right on desktop, level with the buttons, to balance the title; the full caution is kept as the tooltip. */}
+          <p
+            title="Written by AI from the paper. Use these to check your method, then confirm facts against your lecture notes."
+            className="mt-4 inline-flex items-center gap-2 text-sm text-ink-muted md:absolute md:bottom-0 md:right-0 md:mt-0"
+          >
+            <Info size={16} className="shrink-0" />
+            Written by AI
           </p>
         </header>
 
@@ -351,15 +349,17 @@ export default function AnswersPage({ data, generating, title, onBack, onOpenPap
             <div className="sticky top-28">
               <div className="flex items-center justify-between px-3 pb-3">
                 <p className={label}>Questions</p>
-                <span className="text-sm tabular-nums text-ink-muted">{active + 1} / {count}</span>
+                <span className="text-sm tabular-nums text-ink-muted">{current + 1} / {count}</span>
               </div>
               <div ref={trayRef} className="relative max-h-[calc(100dvh-14rem)] overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">{list}</div>
             </div>
           </aside>
-          <div ref={mainRef} className={isMobile ? "flex flex-col" : "flex max-w-[780px] flex-col gap-5 md:gap-6"}>
-            {data.questions.map((q, i) => isMobile
-              ? <QuestionMobile key={i} q={q} index={i} last={i === count - 1} onQuiz={onQuiz} onNext={() => jump(i + 1)} />
-              : <QuestionSection key={i} q={q} index={i} last={i === count - 1} onQuiz={onQuiz} onNext={() => jump(i + 1)} />)}
+          <div ref={mainRef} className={`scroll-mt-24 ${isMobile ? "flex flex-col" : "flex max-w-[780px] flex-col gap-5 md:gap-6"}`}>
+            {(() => {
+              const q = data.questions[current];
+              const Q = isMobile ? QuestionMobile : QuestionSection;
+              return <Q key={current} q={q} index={current} last={current === count - 1} onNext={() => jump(current + 1)} />;
+            })()}
           </div>
         </div>
       </div>
@@ -370,17 +370,17 @@ export default function AnswersPage({ data, generating, title, onBack, onOpenPap
           <button
             onClick={() => setSheet(true)}
             aria-haspopup="dialog" aria-expanded={sheet}
-            aria-label={`Questions: viewing ${active + 1} of ${count}. Open the question list`}
+            aria-label={`Questions: viewing ${current + 1} of ${count}. Open the question list`}
             className="flex h-14 items-center gap-2.5 rounded-full bg-primary pl-5 pr-6 text-base font-medium text-primary-foreground shadow-[0_12px_32px_-12px_hsl(var(--ink)/0.5)] transition-transform duration-500 ease-[cubic-bezier(0.32,0.72,0,1)] active:scale-95"
           >
             <ListChecks size={20} />
-            <span className="tabular-nums">{active + 1} / {count}</span>
+            <span className="tabular-nums">{current + 1} / {count}</span>
           </button>
           <button
             onClick={() => window.scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" })}
             aria-label="Scroll to top"
             tabIndex={pastHeader ? 0 : -1}
-            className={`flex h-14 shrink-0 items-center justify-center overflow-hidden rounded-full bg-surface/80 text-ink shadow-[0_12px_32px_-12px_hsl(var(--ink)/0.4)] ring-1 ring-line backdrop-blur-xl transition-all duration-500 ease-[cubic-bezier(0.32,0.72,0,1)] active:scale-95 ${pastHeader ? "w-14 opacity-100" : "pointer-events-none -ml-2 w-0 opacity-0 ring-0"}`}
+            className={`flex h-14 shrink-0 items-center justify-center overflow-hidden rounded-full bg-surface/80 text-ink shadow-[0_12px_32px_-12px_hsl(var(--ink)/0.4)] backdrop-blur-xl transition-all duration-500 ease-[cubic-bezier(0.32,0.72,0,1)] active:scale-95 ${pastHeader ? "w-14 opacity-100" : "pointer-events-none -ml-2 w-0 opacity-0"}`}
           >
             <ArrowUp size={20} />
           </button>
@@ -399,10 +399,10 @@ export default function AnswersPage({ data, generating, title, onBack, onOpenPap
                 {data.questions.map((q, i) => (
                   <li key={i}>
                     <button
-                      ref={i === active ? (el) => el?.scrollIntoView({ block: "center" }) : undefined}
+                      ref={i === current ? (el) => el?.scrollIntoView({ block: "center" }) : undefined}
                       onClick={() => jump(i)}
-                      aria-current={active === i ? "true" : undefined}
-                      className={`flex min-h-12 w-full items-center gap-4 rounded-2xl px-3 py-2 text-left text-base transition-colors duration-300 ${active === i ? "bg-field font-medium text-ink" : "text-ink-muted active:bg-field"}`}
+                      aria-current={current === i ? "true" : undefined}
+                      className={`flex min-h-12 w-full items-center gap-4 rounded-2xl px-3 py-2 text-left text-base transition-colors duration-300 ${current === i ? "bg-field font-medium text-ink" : "text-ink-muted active:bg-field"}`}
                     >
                       <span className="w-10 shrink-0 tabular-nums text-ink">{q.question_number}</span>
                       <span className="line-clamp-2 min-w-0 flex-1">{q.question_text}</span>

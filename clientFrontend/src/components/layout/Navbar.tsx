@@ -1,11 +1,15 @@
-import { Link, useNavigate } from "react-router-dom";
-import { Books, CaretDown, CreditCard, House, SignOut, UserCircle } from "@phosphor-icons/react";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
+import { ArrowElbowDownRight, Books, CaretDown, CreditCard, House, SignOut, UserCircle } from "@phosphor-icons/react";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { supabase } from "@/database/supabase";
 import { toast } from "sonner";
 import { ModeToggle } from "@/components/mode-toggle";
 import NavTimer from "./NavTimer";
@@ -27,11 +31,43 @@ const links = [
   { page: "subscriptions", label: "Billing", Icon: CreditCard },
 ];
 
-const Navbar = ({ currentPage, onLogout, onNavigate }: NavbarProps) => {
+const VIEW_LABEL: Record<string, string> = { all: "All", syllabus: "Syllabus", papers: "Past papers", library: "Library", predictions: "Predictions" };
+type Step = { label: string; to?: string };
+
+const Navbar = ({ studyContext, currentPage, onLogout, onNavigate }: NavbarProps) => {
   const { user, signOut } = useAuth();
   const navigate = useNavigate();
   const meta = user?.user_metadata?.full_name as string | undefined;
   const userName = (meta || user?.email?.split("@")[0] || "Account").split(" ")[0];
+
+  // Where the student is, read from the URL so it survives a refresh: My units > unit > section > paper > page.
+  const { pathname } = useLocation();
+  const [params] = useSearchParams();
+  const unitId = studyContext?.unit;
+  // Same key and shape as the unit page's query, so the name comes from the shared cache.
+  const { data: unitMeta } = useQuery({
+    queryKey: ["unit-meta", unitId],
+    queryFn: async () => {
+      const { data, error } = await supabase.from("units").select("name, code, year_of_study, semester_of_study, departments(name)").eq("id", unitId).maybeSingle();
+      return error ? null : (data as unknown as { name: string } | null);
+    },
+    enabled: !!unitId,
+  });
+  const path = pathname.replace(/\/+$/, "");
+  const view = params.get("view") ?? "papers";
+  const title = params.get("t") || "Paper";
+  const paperTo = params.get("u") ? "/app/paper?" + new URLSearchParams({ u: params.get("u")!, t: title, ...(params.get("k") ? { k: params.get("k")! } : {}) }) : undefined;
+  const k = Number(params.get("k"));
+  const section = (v: string): Step => ({ label: VIEW_LABEL[v] ?? "Unit", to: `/app?view=${v}` });
+  const unit: Step = { label: unitMeta?.name ?? "Unit", to: "/app" };
+  const trail: Step[] =
+    path === "/app/billing" ? [{ label: "Billing" }]
+    : path === "/app/profile" ? [{ label: "Profile" }]
+    : path === "/app/paper" ? [unit, ...(k === 1 ? [section("library")] : k === 2 || k === 3 ? [section("papers")] : []), { label: title }]
+    : path === "/app/answers" ? (params.get("practice") ? [unit, section("predictions"), { label: "Model answers" }] : [unit, { label: title, to: paperTo }, { label: "Model answers" }])
+    : path === "/app/quiz" ? [unit, { label: title, to: paperTo }, { label: "Quiz" }]
+    : [unit, { label: VIEW_LABEL[view] ?? "Unit" }];
+  const steps: Step[] = [{ label: "My units", to: "/app" }, ...trail];
 
   const handleLogout = async () => {
     localStorage.removeItem("user");
@@ -89,6 +125,24 @@ const Navbar = ({ currentPage, onLogout, onNavigate }: NavbarProps) => {
               </button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" sideOffset={10} className="min-w-[200px] rounded-2xl p-1.5 font-geist">
+              <DropdownMenuLabel className="px-3 pb-1 pt-2 text-xs font-normal text-ink-muted">You are here</DropdownMenuLabel>
+              {steps.map((s, i) => {
+                const last = i === steps.length - 1;
+                return (
+                  <DropdownMenuItem
+                    key={i}
+                    disabled={last}
+                    aria-current={last ? "page" : undefined}
+                    style={{ paddingLeft: 12 + i * 14 }}
+                    className={`cursor-pointer gap-2 rounded-xl py-2 pr-3 text-sm data-[disabled]:opacity-100 ${last ? "font-medium text-brand" : ""}`}
+                    onClick={() => s.to && navigate(s.to)}
+                  >
+                    {i > 0 && <ArrowElbowDownRight size={14} className="shrink-0 text-ink-muted" />}
+                    <span className="max-w-[12rem] truncate">{s.label}</span>
+                  </DropdownMenuItem>
+                );
+              })}
+              <DropdownMenuSeparator className="md:hidden" />
               {links.map(({ to, page, label, Icon }) => (
                 <DropdownMenuItem
                   key={label}
