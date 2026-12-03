@@ -1,6 +1,7 @@
 // Setup type definitions for built-in Supabase Runtime APIs
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from 'jsr:@supabase/supabase-js@2'
+import { YEAR_SEMESTERS } from "../_shared/pricing.ts";
 
 Deno.serve(async (req) => {
 
@@ -82,17 +83,19 @@ Deno.serve(async (req) => {
       `✅ M-PESA payment confirmed | Receipt: ${mpesaReceiptNumber} | Amount: ${paidAmount}`
     );
  
-    // A new pass gets a fixed 6-month window from the payment date. An AI upgrade adds AI to the pass the student already
+    // A new semester pass gets a fixed 6-month window from the payment date; a full-year pass gets 12 months, in every semester of
+    // the year. An AI upgrade adds AI to the pass the student already
     // holds, for the rest of its term (the 70/30 split stays as it was; the AI part goes entirely to the platform).
     const startDate = new Date();
-    const endDate = addMonths(startDate, 6);
+    const yearPass = pending.kind !== "ai_upgrade" && pending.term === "year";
+    const endDate = addMonths(startDate, yearPass ? 12 : 6);
     const aiAmount = Number(pending.ai_amount ?? 0);
 
     let subscriptionError: unknown = null;
     if (pending.kind === "ai_upgrade") {
       const { data: held } = await adminSupabase
         .from("subscriptions")
-        .select("id, amount, app_share")
+        .select("id, amount, app_share, term")
         .eq("user_uuid", pending.user_uuid)
         .eq("department_id", pending.department_id)
         .eq("year_of_study", pending.year_of_study)
@@ -114,22 +117,40 @@ Deno.serve(async (req) => {
           })
           .eq("id", held.id);
         subscriptionError = error;
+        // A year pass is one row per semester, so the other semesters need the AI features too (the money is on the held row).
+        if (!error && held.term === "year") {
+          const { error: siblings } = await adminSupabase
+            .from("subscriptions")
+            .update({ ai_access: true })
+            .eq("user_uuid", pending.user_uuid)
+            .eq("department_id", pending.department_id)
+            .eq("year_of_study", pending.year_of_study)
+            .eq("term", "year")
+            .gte("end_date", formatDate(startDate));
+          subscriptionError = siblings;
+        }
       }
     } else {
+      // A year pass writes the chosen semesters together. The whole payment sits on the first row and the rest carry 0, so
+      // earnings are counted once.
+      const semesters: number[] = yearPass
+        ? (Array.isArray(pending.semesters) && pending.semesters.length ? pending.semesters.map(Number) : YEAR_SEMESTERS)
+        : [pending.semester_of_study];
       const { error } = await adminSupabase
         .from("subscriptions")
-        .insert({
+        .insert(semesters.map((semester, i) => ({
           user_uuid: pending.user_uuid,
           start_date: formatDate(startDate),
           end_date: formatDate(endDate),
           payment_ref: String(mpesaReceiptNumber),
           department_id: pending.department_id,
           year_of_study: pending.year_of_study,
-          semester_of_study: pending.semester_of_study,
+          semester_of_study: semester,
+          term: yearPass ? "year" : "semester",
           ai_access: !!pending.ai,
-          ai_amount: aiAmount,
-          amount: Number(pending.amount),
-        });
+          ai_amount: i === 0 ? aiAmount : 0,
+          amount: i === 0 ? Number(pending.amount) : 0,
+        })));
       subscriptionError = error;
     }
  

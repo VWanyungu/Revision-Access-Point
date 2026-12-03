@@ -30,8 +30,12 @@ interface Props {
   price: string;
   /** Includes the AI add-on (a new pass with AI, or the upgrade). */
   ai?: boolean;
-  /** "pass": a new semester pass. "ai_upgrade": the AI add-on for a pass already held. */
+  /** "pass": a new pass. "ai_upgrade": the AI add-on for a pass already held. */
   kind?: "pass" | "ai_upgrade";
+  /** "year": a full-year pass for the chosen semesters. Only for kind "pass". */
+  term?: "semester" | "year";
+  /** The semesters (1 to 3) a year pass is for. */
+  semesters?: number[];
   departmentId: string;
   year: string;
   semester: string;
@@ -45,6 +49,9 @@ interface Props {
 /** A pass can be renewed in its last 14 days. Keep in step with RENEW_WINDOW_DAYS in SubscriptionsPage and the payment function. */
 const RENEW_WINDOW_DAYS = 14;
 const daysLeft = (end: string) => Math.ceil((new Date(end).getTime() - Date.now()) / 86_400_000);
+
+// A stable default: findPass depends on it, and a fresh array each render would restart the payment polling.
+const ALL_SEMESTERS = [1, 2, 3];
 
 const PROMPT_LIFETIME_MS = 120_000;
 const RESEND_AFTER_MS = 30_000;
@@ -60,7 +67,7 @@ const clock = (t: number) =>
   new Date(t).toLocaleTimeString("en-GB", { hour: "numeric", minute: "2-digit", hour12: true }).toLowerCase();
 
 const MpesaPaymentDialog = ({
-  open, onOpenChange, price, ai = false, kind = "pass", departmentId, year, semester, courseLabel, accessUntil, onPaymentSuccess,
+  open, onOpenChange, price, ai = false, kind = "pass", term = "semester", semesters = ALL_SEMESTERS, departmentId, year, semester, courseLabel, accessUntil, onPaymentSuccess,
 }: Props) => {
   const { user } = useAuth();
   const reduce = useReducedMotion();
@@ -78,22 +85,24 @@ const MpesaPaymentDialog = ({
   const fail = (why: Failure) => { setFailure(why); setStep("failed"); };
   // When renewing, the pass being renewed still exists, so "paid" means a pass that ends later than this appeared.
   const renewedFrom = useRef<string | null>(null);
+  const yearPass = kind === "pass" && term === "year";
 
   const findPass = useCallback(async () => {
     if (!user) return null;
-    const { data } = await supabase
+    const q = supabase
       .from("subscriptions")
       .select("payment_ref, end_date, ai_access")
       .eq("user_uuid", user.id)
       .eq("department_id", Number(departmentId))
       .eq("year_of_study", Number(year))
-      .eq("semester_of_study", Number(semester))
-      .gte("end_date", new Date().toISOString().slice(0, 10))
+      .gte("end_date", new Date().toISOString().slice(0, 10));
+    // A year pass is one row per chosen semester, so any of them shows it was bought.
+    const { data } = await (yearPass ? q.in("semester_of_study", semesters) : q.eq("semester_of_study", Number(semester)))
       .order("end_date", { ascending: false })
       .limit(1)
       .maybeSingle();
     return data;
-  }, [user, departmentId, year, semester]);
+  }, [user, departmentId, year, semester, yearPass, semesters]);
 
   const received = useCallback(async () => {
     const pass = await findPass();
@@ -144,7 +153,7 @@ const MpesaPaymentDialog = ({
     try {
       const held = await findPass();
       if (kind === "pass" && held && daysLeft(held.end_date) > RENEW_WINDOW_DAYS) {
-        setError(`You already have an active pass for this semester. You can renew it in its last ${RENEW_WINDOW_DAYS} days.`);
+        setError(`You already have an active pass for this ${yearPass ? "year" : "semester"}. You can renew it in its last ${RENEW_WINDOW_DAYS} days.`);
         return;
       }
       renewedFrom.current = kind === "pass" && held ? held.end_date : null;
@@ -158,6 +167,8 @@ const MpesaPaymentDialog = ({
           // No amount here: the server decides it.
           ai,
           kind,
+          term,
+          ...(yearPass && { semesters }),
           department_id: Number(departmentId),
           year_of_study: Number(year),
           semester_of_study: Number(semester),
@@ -187,7 +198,7 @@ const MpesaPaymentDialog = ({
       <>
         <Title>Payment</Title>
         <div className="mt-8 flex flex-col">
-          <DetailRow label="Plan" value={kind === "ai_upgrade" ? "AI features add-on" : ai ? "Semester pass + AI features" : "Semester pass"} />
+          <DetailRow label="Plan" value={kind === "ai_upgrade" ? "AI features add-on" : `${yearPass ? "Full-year pass" : "Semester pass"}${ai ? " + AI features" : ""}`} />
           <DetailRow label="Course" value={course} />
           <DetailRow label="Access until" value={accessUntil} />
           <DetailRow total label="Total" value={price} />

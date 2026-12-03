@@ -7,7 +7,7 @@ import { getInstitutions, getSchools, getDepartmentsBySchoolId } from "@/databas
 import MpesaPaymentDialog from "@/components/payment/MpesaPaymentDialog";
 import AiAddOn from "@/components/pay/AiAddOn";
 import { ksh, usePrices } from "@/lib/pricing";
-import { useSemesterPreview } from "@/components/pay/useSemesterPreview";
+import { useSemesterPreview, type SemesterPreview } from "@/components/pay/useSemesterPreview";
 import {
   EASE, PayPage, PayHeader, PayBottomBar, Title, InkButton, QuietButton, SelectField, trayShell, trayCore, accessUntil, formatDate,
 } from "@/components/pay/PayKit";
@@ -33,6 +33,17 @@ const Stat = ({ value, children }: { value: number | null; children: React.React
   </div>
 );
 
+/** One preview for a whole year: the units of every semester, with the counts added up (known only if every semester's are). */
+const mergePreviews = (parts: (SemesterPreview | undefined)[]): SemesterPreview | undefined => {
+  const ready = parts.filter((p): p is SemesterPreview => !!p);
+  if (!ready.length) return undefined;
+  return {
+    units: ready.flatMap((p) => p.units),
+    countsKnown: ready.every((p) => p.countsKnown),
+    totals: ready.reduce((t, p) => ({ notes: t.notes + p.totals.notes, papers: t.papers + p.totals.papers, tutorials: t.tutorials + p.totals.tutorials }), { notes: 0, papers: 0, tutorials: 0 }),
+  };
+};
+
 const PricingGate = ({ onLogout, onSubscribed, onCancel, initial }: PricingGateProps) => {
   const { signOut } = useAuth();
   const reduce = useReducedMotion();
@@ -40,13 +51,21 @@ const PricingGate = ({ onLogout, onSubscribed, onCancel, initial }: PricingGateP
   // The AI add-on is optional; the price comes from the server, never from the browser.
   const [withAi, setWithAi] = useState(false);
   const { data: prices, isError: pricesFailed } = usePrices();
-  const total = prices ? prices.access + (withAi ? prices.ai : 0) : undefined;
+  // A full-year pass opens every semester of the year. It is only offered once the server has year prices.
+  const [term, setTerm] = useState<"semester" | "year">("semester");
+  const yearly = term === "year" && prices?.yearAccess != null;
+  const accessPrice = yearly ? prices?.yearAccess : prices?.access;
+  const aiPrice = yearly ? prices?.yearAi : prices?.ai;
+  const total = prices && accessPrice && aiPrice ? accessPrice + (withAi ? aiPrice : 0) : undefined;
   const PRICE = total ? ksh(total) : "…";
   const [institution, setInstitution] = useState(initial?.institution ?? "");
   const [school, setSchool] = useState(initial?.school ?? "");
   const [department, setDepartment] = useState(initial?.department ?? "");
   const [year, setYear] = useState(initial?.year ?? "");
   const [semester, setSemester] = useState(initial?.semester ?? "");
+  // A year pass is for the semesters the student picks (up to all three) at one price.
+  const [yearSems, setYearSems] = useState<number[]>([1, 2, 3]);
+  const toggleSem = (n: number) => setYearSems((cur) => (cur.includes(n) ? cur.filter((x) => x !== n) : [...cur, n].sort()));
 
   const { data: institutions = [] } = useQuery({ queryKey: ["institutions"], queryFn: async () => (await getInstitutions()) ?? [] });
   // Nothing is preselected: a student picks their own institution, school and department.
@@ -62,14 +81,22 @@ const PricingGate = ({ onLogout, onSubscribed, onCancel, initial }: PricingGateP
     queryFn: async () => (await getDepartmentsBySchoolId(schoolId)) ?? [],
     enabled: !!schoolId,
   });
-  const preview = useSemesterPreview(department, year, semester);
+  // For a year pass the semester is not chosen: all three are previewed and shown together.
+  const p1 = useSemesterPreview(department, year, yearly ? (yearSems.includes(1) ? "1" : "") : semester);
+  const p2 = useSemesterPreview(department, year, yearly && yearSems.includes(2) ? "2" : "");
+  const p3 = useSemesterPreview(department, year, yearly && yearSems.includes(3) ? "3" : "");
+  const preview = {
+    isLoading: p1.isLoading || p2.isLoading || p3.isLoading,
+    data: yearly ? mergePreviews([p1.data, p2.data, p3.data]) : p1.data,
+  };
 
   const departmentName = departments.find((d: any) => String(d.id) === department)?.name ?? "";
-  const courseLong = `${departmentName}, Year ${year}, Semester ${semester}`;
-  const courseShort = `${departmentName}, Y${year} S${semester}`;
-  const until = formatDate(accessUntil());
+  const semList = yearSems.length > 1 ? `${yearSems.slice(0, -1).join(", ")} and ${yearSems[yearSems.length - 1]}` : String(yearSems[0] ?? "");
+  const courseLong = `${departmentName}, Year ${year}, ${yearly ? `${yearSems.length > 1 ? "semesters" : "semester"} ${semList}` : `Semester ${semester}`}`;
+  const courseShort = `${departmentName}, Y${year} ${yearly ? `S${yearSems.join("+")}` : `S${semester}`}`;
+  const until = formatDate(accessUntil(new Date(), yearly ? 12 : 6));
 
-  const picked = !!(department && year && semester);
+  const picked = !!(department && year && (yearly ? yearSems.length > 0 : semester));
   const data = preview.data;
   const totalFiles = data ? data.totals.notes + data.totals.papers + data.totals.tutorials : 0;
   const nothingYet = picked && !!data && data.countsKnown && totalFiles === 0;
@@ -102,9 +129,11 @@ const PricingGate = ({ onLogout, onSubscribed, onCancel, initial }: PricingGateP
         onOpenChange={setPaymentOpen}
         price={PRICE}
         ai={withAi}
+        term={yearly ? "year" : "semester"}
+        semesters={yearSems}
         departmentId={department}
         year={year}
-        semester={semester}
+        semester={yearly ? String(yearSems[0]) : semester}
         courseLabel={courseShort}
         accessUntil={until}
         onPaymentSuccess={() => onSubscribed?.()}
@@ -120,8 +149,21 @@ const PricingGate = ({ onLogout, onSubscribed, onCancel, initial }: PricingGateP
         {/* Choose */}
         <section className="flex flex-col gap-8 md:w-[504px] md:shrink-0 md:pr-16">
           <Title subDesktopOnly sub="Choose the course you are studying. Everything included appears on the right before you pay.">
-            {onCancel ? "New subscription" : "Pick your semester"}
+            {onCancel ? "New subscription" : yearly ? "Pick your year" : "Pick your semester"}
           </Title>
+
+          {prices?.yearAccess != null && (
+            <div role="group" aria-label="Plan length" className="flex rounded-full bg-field p-1">
+              {([["semester", "Semester"], ["year", "Full year"]] as const).map(([k, label]) => (
+                <button
+                  key={k} type="button" aria-pressed={term === k} onClick={() => setTerm(k)}
+                  className={`h-11 flex-1 rounded-full text-base transition-[background-color,color] duration-500 ease-[cubic-bezier(0.32,0.72,0,1)] md:h-10 ${term === k ? "bg-surface font-medium ring-1 ring-line" : "text-ink-muted hover:text-ink"}`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
 
           <div className="flex flex-col gap-5">
             <SelectField
@@ -138,23 +180,41 @@ const PricingGate = ({ onLogout, onSubscribed, onCancel, initial }: PricingGateP
             />
             <div className="flex gap-3 md:gap-4">
               <SelectField label="Year" value={year} onChange={setYear} options={yearOptions} placeholder="Year" />
-              <SelectField label="Semester" value={semester} onChange={setSemester} options={semesterOptions} placeholder="Semester" />
+              {!yearly && <SelectField label="Semester" value={semester} onChange={setSemester} options={semesterOptions} placeholder="Semester" />}
             </div>
+            {yearly && (
+              <div role="group" aria-labelledby="year-sems" className="flex flex-col gap-2">
+                <span id="year-sems" className="text-sm font-medium">Semesters <span className="font-normal text-ink-muted">· choose up to 3, one price</span></span>
+                <div className="flex gap-2">
+                  {[1, 2, 3].map((n) => (
+                    <button
+                      key={n} type="button" aria-pressed={yearSems.includes(n)} onClick={() => toggleSem(n)}
+                      className={`h-12 flex-1 rounded-lg bg-field text-base transition-[box-shadow,background-color] duration-500 ease-[cubic-bezier(0.32,0.72,0,1)] ${
+                        yearSems.includes(n) ? "font-medium ring-2 ring-brand-solid" : "text-ink-muted ring-1 ring-line hover:bg-field-strong"
+                      }`}
+                    >
+                      Semester {n}
+                    </button>
+                  ))}
+                </div>
+                {yearSems.length === 0 && <p className="text-sm text-danger" role="alert">Choose at least one semester.</p>}
+              </div>
+            )}
           </div>
 
-          <AiAddOn checked={withAi} onChange={setWithAi} price={prices?.ai} />
+          <AiAddOn checked={withAi} onChange={setWithAi} price={aiPrice ?? undefined} />
           {pricesFailed && <p className="text-sm text-danger" role="alert">Prices could not be loaded. Please refresh the page.</p>}
 
           <div className={`hidden md:block ${trayShell}`}>
           <div className={`flex flex-col gap-4 p-6 ${trayCore}`}>
             <div className="flex items-center justify-between">
-              <span className="font-literata text-lg font-medium">Semester pass</span>
-              <span className="font-literata text-xl">{prices ? ksh(prices.access) : "…"}</span>
+              <span className="font-literata text-lg font-medium">{yearly ? "Full-year pass" : "Semester pass"}</span>
+              <span className="font-literata text-xl">{accessPrice ? ksh(accessPrice) : "…"}</span>
             </div>
-            {withAi && prices && (
+            {withAi && aiPrice && (
               <div className="flex items-center justify-between">
                 <span className="text-base">AI features</span>
-                <span className="text-base tabular-nums">+ {ksh(prices.ai)}</span>
+                <span className="text-base tabular-nums">+ {ksh(aiPrice)}</span>
               </div>
             )}
             <div className="flex items-center justify-between border-t border-line pt-3">
@@ -172,7 +232,7 @@ const PricingGate = ({ onLogout, onSubscribed, onCancel, initial }: PricingGateP
         <section className="mt-8 flex flex-col gap-8 border-t border-line pt-8 md:mt-0 md:min-w-0 md:flex-1 md:border-l md:border-t-0 md:pl-16 md:pt-0">
           {!picked ? (
             <p className="text-base text-ink-muted">
-              Pick a department, year and semester to see the units and files you would get.
+              {yearly ? "Pick a department, year and at least one semester to see the units and files you would get." : "Pick a department, year and semester to see the units and files you would get."}
             </p>
           ) : preview.isLoading ? (
             <div className="flex flex-col gap-3" role="status" aria-label="Loading">
@@ -180,7 +240,7 @@ const PricingGate = ({ onLogout, onSubscribed, onCancel, initial }: PricingGateP
             </div>
           ) : nothingYet || (data && data.units.length === 0) ? (
             <div className="flex flex-col gap-3">
-              <h2 className="font-literata text-xl">Nothing uploaded for this semester yet</h2>
+              <h2 className="font-literata text-xl">Nothing uploaded for this {yearly ? "year" : "semester"} yet</h2>
               <p className="text-base text-ink-muted">
                 We have no notes or papers for {courseLong} so far. Payment is turned off until there is something to
                 study.{SUPPORT_EMAIL ? " We can email you when the first files arrive." : ""}
@@ -199,7 +259,7 @@ const PricingGate = ({ onLogout, onSubscribed, onCancel, initial }: PricingGateP
               <>
                 <div className="flex flex-col gap-1">
                   <h2 className="font-literata text-lg font-medium md:text-xl md:font-normal">
-                    Included this semester
+                    {yearly ? "Included this year" : "Included this semester"}
                   </h2>
                   <p className="text-sm text-ink-muted">{courseLong}</p>
                 </div>

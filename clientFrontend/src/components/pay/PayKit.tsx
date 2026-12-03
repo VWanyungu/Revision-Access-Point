@@ -1,4 +1,5 @@
 import { ReactNode } from "react";
+import { Link } from "react-router-dom";
 import PageCrumbs, { type Crumb } from "@/components/layout/PageCrumbs";
 import logoLight from "@/assets/auth/logo-light.svg";
 import { Dropdown } from "@/components/ui/dropdown";
@@ -13,7 +14,9 @@ export const PayPage = ({ children }: { children: ReactNode }) => (
 /** Logo and a quiet text action. Desktop shows the full lockup, phones fit it in 28px. */
 export const PayHeader = ({ action }: { action?: { label: string; onClick: () => void } }) => (
   <header className="flex h-14 items-center justify-between border-b border-line px-5 md:h-16 md:px-12 xl:px-36">
-    <img src={logoLight} alt="Revision Access Point" className="h-[28.5px] w-[127px] dark:invert" />
+    <Link to="/" aria-label="Revision Access Point home">
+      <img src={logoLight} alt="" className="h-[28.5px] w-[127px] dark:invert" />
+    </Link>
     {action && (
       <button
         type="button"
@@ -117,9 +120,9 @@ export const DetailRow = ({ label, value, total }: { label: string; value: React
 export const formatDate = (d: Date) =>
   d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 
-/** The semester pass lasts six months from the payment date (mpesa-payment-callback adds 6 months). */
-export const accessUntil = (from = new Date()) => {
+/** A semester pass lasts six months from the payment date, a full-year pass twelve (mpesa-payment-callback adds them). */
+export const accessUntil = (from = new Date(), months = 6) => {
   const d = new Date(from);
-  d.setMonth(d.getMonth() + 6);
+  d.setMonth(d.getMonth() + months);
   return d;
 };

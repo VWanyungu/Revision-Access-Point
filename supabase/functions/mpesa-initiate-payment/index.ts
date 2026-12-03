@@ -1,7 +1,7 @@
 // Setup type definitions for built-in Supabase Runtime APIs
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from 'jsr:@supabase/supabase-js@2'
-import { getPrices } from "../_shared/pricing.ts";
+import { getPrices, YEAR_SEMESTERS } from "../_shared/pricing.ts";
  
 function normalizePhone(phone: string): string | null {
   const digits = phone.replace(/\D/g, "");
@@ -189,8 +189,11 @@ Deno.serve(async (req) => {
     const { phone_number, department_id, year_of_study, semester_of_study } = body;
     const kind: "pass" | "ai_upgrade" = body.kind === "ai_upgrade" ? "ai_upgrade" : "pass";
     const wantsAi = kind === "ai_upgrade" || body.ai === true;
+    // term "year": a full-year pass for the year of study (semesters 1 to 3, twelve months). Only for a new pass; an AI upgrade
+    // follows whatever term the held pass has.
+    const yearPass = kind === "pass" && body.term === "year";
 
-    if (!phone_number || !department_id || !year_of_study || !semester_of_study) {
+    if (!phone_number || !department_id || !year_of_study || (!semester_of_study && !yearPass)) {
       return new Response(
         JSON.stringify({
           error: "Missing required fields: phone_number, department_id, year_of_study, semester_of_study",
@@ -199,7 +202,7 @@ Deno.serve(async (req) => {
       );
     }
  
-    if (department_id <= 0 || year_of_study <= 0 || semester_of_study <= 0) {
+    if (department_id <= 0 || year_of_study <= 0 || (semester_of_study ?? 1) <= 0) {
       return new Response(
         JSON.stringify({ error: "department_id, year_of_study, and semester_of_study must be greater than 0" }),
         { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
@@ -207,6 +210,19 @@ Deno.serve(async (req) => {
     }
  
  
+    // A year pass opens the semesters the student chose (any of 1 to 3, no repeats); the price is the same for one, two or three.
+    let yearSemesters = YEAR_SEMESTERS;
+    if (yearPass) {
+      const chosen = [...new Set((Array.isArray(body.semesters) ? body.semesters : YEAR_SEMESTERS).map(Number))].sort();
+      if (chosen.length === 0 || chosen.some((n) => !YEAR_SEMESTERS.includes(n))) {
+        return new Response(
+          JSON.stringify({ error: "Choose which of semesters 1, 2 and 3 the year pass is for" }),
+          { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        );
+      }
+      yearSemesters = chosen;
+    }
+
     const normalizedPhone = normalizePhone(String(phone_number));
     if (!normalizedPhone) {
       return new Response(
@@ -217,8 +233,12 @@ Deno.serve(async (req) => {
  
     // ── Price and eligibility, decided on the server ─────────────────────────
     const prices = getPrices();
-    const aiAmount = wantsAi ? prices.ai : 0;
-    const amount = (kind === "pass" ? prices.access : 0) + aiAmount;
+    if (yearPass && prices.yearAccess === null) {
+      return new Response(
+        JSON.stringify({ error: "The full-year pass is not available yet" }),
+        { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
 
     const adminCheck = createClient(
       Deno.env.get("SUPABASE_URL")!,
@@ -228,18 +248,18 @@ Deno.serve(async (req) => {
     // A pass can be renewed in its last 14 days (the app's RENEW_WINDOW_DAYS), so for a new pass only one that ends
     // after that window counts as already held. An AI upgrade still needs any pass that has not ended.
     const renewFrom = new Date(Date.now() + 14 * 86_400_000).toISOString().slice(0, 10);
-    const { data: held } = await adminCheck
+    // A year pass opens several semesters, so a pass still running in any of the chosen ones counts as already held.
+    let heldQuery = adminCheck
       .from("subscriptions")
-      .select("id, ai_access")
+      .select("id, ai_access, term")
       .eq("user_uuid", user.id)
       .eq("department_id", Number(department_id))
       .eq("year_of_study", Number(year_of_study))
-      .eq("semester_of_study", Number(semester_of_study))
-      .gte("end_date", kind === "pass" ? renewFrom : today)
-      .limit(1)
-      .maybeSingle();
+      .gte("end_date", kind === "pass" ? renewFrom : today);
+    heldQuery = yearPass ? heldQuery.in("semester_of_study", yearSemesters) : heldQuery.eq("semester_of_study", Number(semester_of_study));
+    const { data: held } = await heldQuery.limit(1).maybeSingle();
     const conflict = kind === "pass"
-      ? (held ? "You already have an active pass for this semester. You can renew it in its last 14 days." : "")
+      ? (held ? `You already have an active pass for this ${yearPass ? "year" : "semester"}. You can renew it in its last 14 days.` : "")
       : !held ? "You need an active pass before adding the AI features."
       : held.ai_access ? "Your pass already includes the AI features." : "";
     if (conflict) {
@@ -248,6 +268,17 @@ Deno.serve(async (req) => {
         { status: 409, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
     }
+
+    // The AI upgrade of a year pass is priced as a year; everything else follows the term chosen at checkout.
+    const yearly = yearPass || (kind === "ai_upgrade" && held?.term === "year");
+    if (yearly && prices.yearAccess === null) {
+      return new Response(
+        JSON.stringify({ error: "The full-year pass is not available yet" }),
+        { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+    const aiAmount = wantsAi ? (yearly ? prices.yearAi! : prices.ai) : 0;
+    const amount = (kind === "pass" ? (yearly ? prices.yearAccess! : prices.access) : 0) + aiAmount;
 
     // AccountReference shown to the customer on their M-PESA message
     const accountReference = `SUB-${user.id.slice(0, 8).toUpperCase()}`;
@@ -275,8 +306,10 @@ Deno.serve(async (req) => {
         user_uuid: user.id,
         department_id: Number(department_id),
         year_of_study: Number(year_of_study),
-        semester_of_study: Number(semester_of_study),
+        semester_of_study: yearPass ? yearSemesters[0] : Number(semester_of_study),
+        semesters: yearPass ? yearSemesters : null,
         amount,
+        term: yearPass ? "year" : "semester",
         kind,
         ai: wantsAi,
         ai_amount: aiAmount,

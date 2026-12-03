@@ -18,7 +18,7 @@ interface Props {
   onDone: () => void;
 }
 
-interface Target { departmentId: number; year: number; semester: number; label: string; until: string; hasAi: boolean }
+interface Target { departmentId: number; year: number; semester: number; label: string; until: string; hasAi: boolean; yearly: boolean }
 
 /** Adds the AI features to the semester pass the student already holds, for the rest of its term. */
 const AiUpgradePage = ({ unitId, fileUrl, pass: given, onBack, onDone }: Props) => {
@@ -45,23 +45,26 @@ const AiUpgradePage = ({ unitId, fileUrl, pass: given, onBack, onDone }: Props) 
         unit = data as typeof unit;
       }
       if (!unit) return null;
-      const { data: pass } = await supabase.from("subscriptions").select("end_date, ai_access")
+      const { data: pass } = await supabase.from("subscriptions").select("end_date, ai_access, term")
         .eq("user_uuid", user!.id).eq("department_id", unit.department_id).eq("year_of_study", unit.year_of_study)
         .eq("semester_of_study", unit.semester_of_study).gte("end_date", new Date().toISOString().slice(0, 10)).limit(1).maybeSingle();
       if (!pass) return null;
       const dept = (unit.departments as { name?: string } | null)?.name ?? "";
       return {
         departmentId: unit.department_id, year: unit.year_of_study, semester: unit.semester_of_study,
-        label: `${dept}, Y${unit.year_of_study} S${unit.semester_of_study}`, until: formatDate(new Date(`${pass.end_date}T00:00:00`)), hasAi: !!pass.ai_access,
+        label: `${dept}, Y${unit.year_of_study} S${unit.semester_of_study}`, until: formatDate(new Date(`${pass.end_date}T00:00:00`)), hasAi: !!pass.ai_access, yearly: pass.term === "year",
       };
     },
   });
 
-  if (paying && target && prices) {
+  // A full-year pass is upgraded at its own add-on price; the server prices it the same way from the pass it finds.
+  const aiPrice = target?.yearly ? prices?.yearAi : prices?.ai;
+
+  if (paying && target && prices && aiPrice) {
     return (
       <MpesaPaymentDialog
         open onOpenChange={setPaying} kind="ai_upgrade" ai
-        price={ksh(prices.ai)} departmentId={String(target.departmentId)} year={String(target.year)} semester={String(target.semester)}
+        price={ksh(aiPrice)} departmentId={String(target.departmentId)} year={String(target.year)} semester={String(target.semester)}
         courseLabel={target.label} accessUntil={target.until} onPaymentSuccess={onDone}
       />
     );
@@ -85,11 +88,11 @@ const AiUpgradePage = ({ unitId, fileUrl, pass: given, onBack, onDone }: Props) 
         ) : (
           <>
             <div className="mt-8 flex flex-col gap-1 border-t border-line pt-6">
-              <span className="font-literata text-2xl">{prices ? ksh(prices.ai) : "…"}</span>
+              <span className="font-literata text-2xl">{aiPrice ? ksh(aiPrice) : "…"}</span>
               <span className="text-sm text-ink-muted">One payment. Covers every unit in {target.label} until {target.until}.</span>
             </div>
             <div className="mt-8 flex flex-wrap gap-3">
-              <InkButton arrow disabled={!prices} onClick={() => setPaying(true)}>Continue to payment</InkButton>
+              <InkButton arrow disabled={!aiPrice} onClick={() => setPaying(true)}>Continue to payment</InkButton>
               <QuietButton onClick={onBack}>Not now</QuietButton>
             </div>
           </>

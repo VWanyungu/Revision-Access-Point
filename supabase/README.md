@@ -14,11 +14,23 @@ supabase secrets set EXTRA_ORIGINS=https://your-admin-domain.example
 The previous ChatPDF key was written in the function source, so **rotate it in the ChatPDF dashboard** and set the new
 one as the secret above.
 
+## Prices (whole shillings, from secrets, never from the browser)
+
+```bash
+# one semester: access, and the AI add-on on top (100 + 150 = KSh 250 with AI)
+supabase secrets set PRICE_ACCESS=100 PRICE_AI=150
+# full year (semesters 1 to 3, twelve months): access, and the AI add-on on top (250 + 400 = KSh 650 with AI)
+supabase secrets set PRICE_YEAR_ACCESS=250 PRICE_YEAR_AI=400
+```
+
+The year pass needs `Documentation/database/year_pass.sql` run first. Until both year secrets are set, the app does not offer it.
+
 ## Deploy
 
 ```bash
 supabase functions deploy generate-answers
 supabase functions deploy generate-quiz
+supabase functions deploy pricing mpesa-initiate-payment mpesa-payment-callback
 ```
 
 ## What the guard enforces
