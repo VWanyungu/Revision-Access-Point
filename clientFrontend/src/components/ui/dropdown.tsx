@@ -11,18 +11,14 @@ export interface DropdownItem {
   name: string;
 }
 
-/** The option list on its own: a search box (for longer lists) over the options, with a check on the active one. */
+/** The option list on its own: a search box over the options, with a check on the active one. */
 export function DropdownList({ items, selectedId, onSelect }: { items: DropdownItem[]; selectedId: string; onSelect: (id: string) => void }) {
   const [query, setQuery] = useState("");
-  // Short lists are quicker to scan than to search.
-  const searchable = items.length > 5;
   const shown = items.filter((i) => i.name.toLowerCase().includes(query.trim().toLowerCase()));
   const uid = useId();
   const [active, setActive] = useState(() => Math.max(0, items.findIndex((i) => i.id === selectedId)));
   const at = Math.min(active, shown.length - 1);
-  const listRef = useRef<HTMLUListElement>(null);
-  // Focus stays on the search box (or the list when there is none); arrows move the highlighted option.
-  useEffect(() => { if (!searchable) listRef.current?.focus({ preventScroll: true }); }, [searchable]);
+  // Focus stays on the search box; arrows move the highlighted option.
   useEffect(() => { document.getElementById(`${uid}-${at}`)?.scrollIntoView({ block: "nearest" }); }, [at, uid]);
   const onKeyDown = (e: React.KeyboardEvent) => {
     if (!shown.length) return;
@@ -36,13 +32,11 @@ export function DropdownList({ items, selectedId, onSelect }: { items: DropdownI
   const activeId = shown.length ? `${uid}-${at}` : undefined;
   return (
     <div onKeyDown={onKeyDown}>
-      {searchable && (
-        <label className="mb-1 flex items-center gap-2 rounded-xl bg-field px-3 py-1.5">
-          <Search className="size-3.5 shrink-0 text-ink-muted" aria-hidden />
-          <input autoFocus role="combobox" aria-expanded aria-controls={`${uid}-list`} aria-activedescendant={activeId} value={query} onChange={(e) => { setQuery(e.target.value); setActive(0); }} placeholder="Search" aria-label="Search options" className="w-full min-w-28 bg-transparent text-sm outline-none placeholder:text-ink-muted" />
-        </label>
-      )}
-      <ul ref={listRef} id={`${uid}-list`} role="listbox" tabIndex={searchable ? -1 : 0} aria-activedescendant={searchable ? undefined : activeId} className="max-h-60 overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      <label className="mb-1 flex items-center gap-2 rounded-xl bg-field px-3 py-1.5">
+        <Search className="size-3.5 shrink-0 text-ink-muted" aria-hidden />
+        <input autoFocus role="combobox" aria-expanded aria-controls={`${uid}-list`} aria-activedescendant={activeId} value={query} onChange={(e) => { setQuery(e.target.value); setActive(0); }} placeholder="Search" aria-label="Search options" className="w-full min-w-28 bg-transparent text-sm outline-none placeholder:text-ink-muted" />
+      </label>
+      <ul id={`${uid}-list`} role="listbox" tabIndex={-1} className="max-h-60 overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {shown.length === 0 && <li className="px-3 py-1.5 text-sm text-ink-muted">No matches</li>}
         {shown.map((item, n) => (
           <li

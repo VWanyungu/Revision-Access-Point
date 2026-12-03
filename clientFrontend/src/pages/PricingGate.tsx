@@ -150,7 +150,7 @@ const PricingGate = ({ onLogout, onSubscribed, onCancel, initial }: PricingGateP
       <div className={`px-5 pb-44 md:flex md:px-12 md:pb-24 xl:px-36 ${onCancel ? "pt-10 md:pt-14" : "pt-8 md:pt-16"}`}>
         {/* Choose */}
         <section className="flex flex-col gap-8 md:w-[504px] md:shrink-0 md:pr-16">
-          <Title subDesktopOnly sub="Choose the course you are studying. Everything included appears on the right before you pay.">
+          <Title subDesktopOnly >
             {onCancel ? "New subscription" : yearly ? "Pick your year" : "Pick your semester"}
           </Title>
 
@@ -186,13 +186,13 @@ const PricingGate = ({ onLogout, onSubscribed, onCancel, initial }: PricingGateP
             </div>
             {yearly && (
               <div role="group" aria-labelledby="year-sems" className="flex flex-col gap-2">
-                <span id="year-sems" className="text-sm font-medium">Semesters <span className="font-normal text-ink-muted">· choose up to 3, one price</span></span>
+                <span id="year-sems" className="text-sm font-medium">Semesters</span>
                 <div className="flex gap-2">
                   {[1, 2, 3].map((n) => (
                     <button
                       key={n} type="button" aria-pressed={yearSems.includes(n)} onClick={() => toggleSem(n)}
-                      className={`h-12 flex-1 rounded-lg bg-field text-base transition-[box-shadow,background-color] duration-500 ease-[cubic-bezier(0.32,0.72,0,1)] ${
-                        yearSems.includes(n) ? "font-medium ring-2 ring-brand-solid" : "text-ink-muted ring-1 ring-line hover:bg-field-strong"
+                      className={`h-12 flex-1 rounded-lg text-base ring-1 ring-line transition-[background-color] duration-500 ease-[cubic-bezier(0.32,0.72,0,1)] ${
+                        yearSems.includes(n) ? "bg-brand/15 font-medium" : "bg-field text-ink-muted hover:bg-field-strong"
                       }`}
                     >
                       Semester {n}
@@ -298,10 +298,6 @@ const PricingGate = ({ onLogout, onSubscribed, onCancel, initial }: PricingGateP
                     );
                   })}
                 </div>
-
-                <p className="text-sm text-ink-muted">
-                  Counts update as class reps upload. A unit with no files yet is still listed so you know before you pay.
-                </p>
               </>
             )
           )}
