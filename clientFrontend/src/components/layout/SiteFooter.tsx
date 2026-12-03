@@ -1,11 +1,14 @@
-import { ArrowUpRight, AndroidLogo, AppleLogo, CheckCircle, GoogleChromeLogo, WindowsLogo } from "@phosphor-icons/react";
+import { ArrowUpRight, AndroidLogo, AppleLogo, CheckCircle, DownloadSimple, GoogleChromeLogo, LinuxLogo, WindowsLogo } from "@phosphor-icons/react";
 import whatsappLogo from "@/assets/social/whatsapp.svg";
 import xLogo from "@/assets/social/x.svg";
 import instagramLogo from "@/assets/social/instagram.svg";
 import facebookLogo from "@/assets/social/facebook.svg";
 import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "@/context/AuthContext";
+import { toast } from "@/hooks/use-toast";
+import { usePwaInstall, type Device } from "@/hooks/usePwaInstall";
 import { Reveal } from "./Reveal";
+import FooterSlides from "./FooterSlides";
 import logoLight from "@/assets/auth/logo-light.svg";
 import logoInk from "@/assets/auth/logo-ink.svg";
 
@@ -27,9 +30,10 @@ const SiteFooter = ({ showCta = false, inApp = false }: { showCta?: boolean; inA
   const navigate = useNavigate();
   const { user } = useAuth();
   const year = new Date().getFullYear();
+  const install = usePwaInstall();
 
   return (
-      <footer id="footer" className={`relative overflow-hidden bg-background px-4 pb-10 ${inApp ? "pt-10 md:px-10" : "pt-20 md:px-[120px]"}`}>
+      <footer id="footer" className={`relative snap-start overflow-hidden bg-background px-4 pb-10 ${inApp ? "pt-10 md:px-10" : "pt-20 md:px-[120px]"}`}>
         <div className={`relative z-10 mx-auto ${inApp ? "max-w-[1120px]" : "max-w-[1200px]"}`}>
         {showCta && (
         <Reveal>
@@ -40,15 +44,21 @@ const SiteFooter = ({ showCta = false, inApp = false }: { showCta?: boolean; inA
                     <img src={logoLight} alt="Revision Access Point" className="h-9 w-auto dark:hidden" />
                     <img src={logoInk} alt="Revision Access Point" className="hidden h-9 w-auto dark:block" />
                   </div>
-                  <div>
-                    <p className="text-xs text-muted-foreground">Email</p>
-                    <a href={`mailto:${CONTACT_EMAIL}`} className="text-base font-medium">
-                      {CONTACT_EMAIL}
-                    </a>
+                  <div className="-mx-2.5 flex">
+                    {SOCIALS.map(({ label, logo, href }) => (
+                      <a
+                        key={label}
+                        href={href}
+                        aria-label={label}
+                        className="flex h-11 w-11 items-center justify-center rounded-full transition-transform duration-700 ease-[cubic-bezier(0.32,0.72,0,1)] hover:-translate-y-0.5 active:scale-95"
+                      >
+                        <img src={logo} alt="" className="size-5 brightness-0 dark:invert" />
+                      </a>
+                    ))}
                   </div>
                 </div>
                 <div className="flex flex-col gap-6 md:items-end md:text-right">
-                  <h2 className="text-2xl font-light tracking-tight md:text-3xl">
+                  <h2 className="text-[1.625rem] font-light tracking-tight md:text-3xl">
                     Have a CAT coming up? Start revising tonight.
                   </h2>
                   <div className="flex flex-wrap gap-3 md:justify-end">
@@ -72,23 +82,30 @@ const SiteFooter = ({ showCta = false, inApp = false }: { showCta?: boolean; inA
               </div>
               <div className="mx-8 border-t border-line md:mx-12" />
               <div className="flex flex-col gap-4 p-8 md:flex-row md:items-center md:justify-between md:px-12">
-                <p className="flex items-center gap-2 text-xs font-medium">
+                <p className="flex shrink-0 items-center gap-2 whitespace-nowrap text-xs font-medium">
                   <CheckCircle size={16} weight="fill" /> Works on every device
                 </p>
-                <div className="flex flex-wrap gap-2">
-                  {[
+                <div className="flex flex-wrap gap-2 md:justify-end">
+                  {([
                     ["Android", AndroidLogo],
                     ["iOS", AppleLogo],
                     ["Windows", WindowsLogo],
+                    ["Linux", LinuxLogo],
                     ["Chrome", GoogleChromeLogo],
-                  ].map(([name, Icon]) => (
-                    <span
-                      key={name as string}
-                      className="inline-flex items-center gap-1.5 rounded-full border border-line px-3 py-1.5 text-xs font-medium"
+                  ] as const).map(([name, Icon]) => (
+                    <button
+                      key={name}
+                      aria-label={`Install on ${name}`}
+                      onClick={async () => {
+                        const hint = await install(name as Device);
+                        if (hint) toast({ description: hint });
+                      }}
+                      className="focus-ring inline-flex items-center gap-1.5 rounded-full border border-line py-1.5 pl-3 pr-2 text-xs font-medium transition-[transform,background-color] duration-700 ease-[cubic-bezier(0.32,0.72,0,1)] hover:bg-muted active:scale-[0.98]"
                     >
                       <Icon size={14} weight="light" />
-                      {name as string}
-                    </span>
+                      {name}
+                      <DownloadSimple size={14} weight="light" className="ml-1" />
+                    </button>
                   ))}
                 </div>
               </div>
@@ -96,36 +113,14 @@ const SiteFooter = ({ showCta = false, inApp = false }: { showCta?: boolean; inA
         </Reveal>
         )}
         <div className="grid grid-cols-[minmax(0,1fr)] gap-3 md:grid-cols-[384px_1fr]">
-          <div className="flex min-h-[344px] flex-col justify-between rounded-3xl bg-gradient-to-b from-brand-solid to-brand-light p-6">
-            <img src={logoInk} alt="Revision Access Point" className="h-7 w-auto self-start" />
-            <div className="flex flex-col gap-7">
-              <p className="text-xl font-medium text-white">
-                Real past papers, for your exact unit and semester.
-              </p>
-              <div className="flex items-center justify-between">
-                <span className="whitespace-nowrap text-lg text-white">Stay in touch!</span>
-                <div className="flex gap-0 md:gap-1.5">
-                  {SOCIALS.map(({ label, logo, href }) => (
-                    <a
-                      key={label}
-                      href={href}
-                      aria-label={label}
-                      className="flex h-11 w-11 items-center justify-center rounded-[10px] transition-transform md:h-9 md:w-9 duration-700 ease-[cubic-bezier(0.32,0.72,0,1)] hover:-translate-y-0.5 active:scale-95"
-                    >
-                      <img src={logo} alt="" className="size-5 brightness-0 invert" />
-                    </a>
-                  ))}
-                </div>
-              </div>
-            </div>
-          </div>
+          <FooterSlides />
 
           <div className="flex min-h-[344px] flex-col justify-between gap-10 rounded-3xl bg-field p-7">
             <div className="flex gap-10 text-sm font-medium md:gap-20">
               <div className="flex flex-col whitespace-nowrap md:gap-2.5">
                 <p className="text-base font-normal text-ink-muted">Navigation</p>
                 <Link className={fl} to="/">Home</Link>
-                <a className={fl} href="/#get">What you get</a>
+                <a className={fl} href="/#get">What we offer</a>
                 {user ? <Link className={fl} to="/app">Open app</Link> : <Link className={fl} to="/login">Sign in</Link>}
               </div>
               <div className="flex min-w-0 flex-col md:gap-2.5">

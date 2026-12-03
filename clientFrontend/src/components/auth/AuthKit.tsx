@@ -1,5 +1,5 @@
 import { ReactNode, useEffect, useState } from "react";
-import { Outlet } from "react-router-dom";
+import { Link, Outlet } from "react-router-dom";
 import { ArrowLeft, Eye, EyeSlash, WarningCircle } from "@phosphor-icons/react";
 import logoLight from "@/assets/auth/logo-light.svg";
 import logoInk from "@/assets/auth/logo-ink.svg";
@@ -23,7 +23,9 @@ interface AuthPageProps {
 export const AuthShell = () => (
   <div className="flex min-h-screen flex-col bg-surface font-geist text-ink lg:flex-row">
     <aside className="hidden shrink-0 flex-col justify-between bg-[#0b1f3f] px-10 dark:bg-field pb-12 pt-10 lg:flex lg:w-[38%] lg:max-w-[540px] xl:px-14">
-      <img src={logoInk} alt="Revision Access Point" className="h-[28.5px] w-[127px]" />
+      <Link to="/" aria-label="Revision Access Point home" className="self-start">
+        <img src={logoInk} alt="" className="h-[28.5px] w-[127px]" />
+      </Link>
       <div className="flex flex-col gap-6">
         <p className="font-literata text-2xl text-[#e7ecf4] xl:text-2xl">
           Every unit’s notes, CATs and past papers, in one place.
@@ -60,7 +62,9 @@ export const AuthPage = ({ children, back, topGap }: AuthPageProps) => (
       </button>
     ) : (
       <div className="px-5 pb-2 pt-5 lg:hidden">
-        <img src={logoLight} alt="Revision Access Point" className="h-[28.5px] w-[127px] dark:invert" />
+        <Link to="/" aria-label="Revision Access Point home" className="inline-block">
+          <img src={logoLight} alt="" className="h-[28.5px] w-[127px] dark:invert" />
+        </Link>
       </div>
     )}
     <div

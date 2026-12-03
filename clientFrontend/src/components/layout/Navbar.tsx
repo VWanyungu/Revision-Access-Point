@@ -1,4 +1,5 @@
-import { CaretDown, CreditCard, SignOut, UserCircle } from "@phosphor-icons/react";
+import { Link, useNavigate } from "react-router-dom";
+import { Books, CaretDown, CreditCard, House, SignOut, UserCircle } from "@phosphor-icons/react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -19,12 +20,16 @@ interface NavbarProps {
   onNavigate: (page: string) => void;
 }
 
+// Home leaves the app for the landing page; the rest are app pages. "My units" is the way back to studying, since the logo now goes home.
 const links = [
+  { to: "/", label: "Home", Icon: House },
+  { page: "dashboard", label: "My units", Icon: Books },
   { page: "subscriptions", label: "Billing", Icon: CreditCard },
 ];
 
 const Navbar = ({ currentPage, onLogout, onNavigate }: NavbarProps) => {
   const { user, signOut } = useAuth();
+  const navigate = useNavigate();
   const meta = user?.user_metadata?.full_name as string | undefined;
   const userName = (meta || user?.email?.split("@")[0] || "Account").split(" ")[0];
 
@@ -46,31 +51,27 @@ const Navbar = ({ currentPage, onLogout, onNavigate }: NavbarProps) => {
         aria-label="Main"
         className="pointer-events-auto mx-auto flex w-full max-w-3xl items-center gap-1 rounded-full bg-surface/70 p-1.5 pl-4 text-ink ring-1 ring-line/60 backdrop-blur-xl"
       >
-        <button
-          type="button"
-          onClick={() => onNavigate("resources")}
+        <Link
+          to="/"
           aria-label="Revision Access Point home"
           className="relative mr-2 shrink-0 transition-opacity duration-300 hover:opacity-70 before:absolute before:-inset-y-3 before:inset-x-0 before:content-['']"
         >
           <img src={logoLight} alt="" className="h-6 w-[107px] dark:invert" />
-        </button>
+        </Link>
 
         <div className="ml-auto hidden items-center gap-0.5 md:flex">
-          {links.map(({ page, label }) => (
-            <button
-              key={page}
-              type="button"
-              onClick={() => onNavigate(page)}
-              aria-current={currentPage === page ? "page" : undefined}
-              className={`rounded-full px-3.5 py-2 text-sm font-medium transition-colors duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] ${
-                currentPage === page
-                  ? "bg-field text-ink"
-                  : "text-ink-muted hover:text-ink"
-              }`}
-            >
-              {label}
-            </button>
-          ))}
+          {links.map(({ to, page, label }) => {
+            const cls = `rounded-full px-3.5 py-2 text-sm font-medium transition-colors duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] ${
+              page && (currentPage === page || (page === "dashboard" && currentPage === "resources")) ? "bg-field text-ink" : "text-ink-muted hover:text-ink"
+            }`;
+            return to ? (
+              <Link key={label} to={to} className={cls}>{label}</Link>
+            ) : (
+              <button key={label} type="button" onClick={() => onNavigate(page!)} aria-current={currentPage === page ? "page" : undefined} className={cls}>
+                {label}
+              </button>
+            );
+          })}
         </div>
 
         <div className="ml-auto flex items-center gap-1 md:ml-1">
@@ -87,11 +88,11 @@ const Navbar = ({ currentPage, onLogout, onNavigate }: NavbarProps) => {
               </button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" sideOffset={10} className="min-w-[200px] rounded-2xl p-1.5 font-geist">
-              {links.map(({ page, label, Icon }) => (
+              {links.map(({ to, page, label, Icon }) => (
                 <DropdownMenuItem
-                  key={page}
+                  key={label}
                   className="cursor-pointer gap-2.5 rounded-xl px-3 py-2.5 text-sm md:hidden"
-                  onClick={() => onNavigate(page)}
+                  onClick={() => (to ? navigate(to) : onNavigate(page!))}
                 >
                   <Icon size={18} /> {label}
                 </DropdownMenuItem>
